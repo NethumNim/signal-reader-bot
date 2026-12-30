@@ -86,6 +86,22 @@ class Broker:
                 t[1] = d.comment.rsplit("t", 1)[-1]
         return sorted(map(tuple, out.values()))
 
+    def by_day(self, days=400):
+        """What the bot made or lost each day: [["2026-12-31", dollars, won, lost], ...], oldest first."""
+        out, trades = {}, {}
+
+        def day(t):
+            return out.setdefault(datetime.fromtimestamp(t, timezone.utc).strftime("%Y-%m-%d"), [0.0, 0, 0])
+        for d in self.deals(days):
+            day(d.time)[0] += self.net(d)
+            t = trades.setdefault(d.position_id, [0, 0.0])
+            t[0], t[1] = max(t[0], d.time), t[1] + self.net(d)
+        still_open = {p.ticket for p in self.ours()[0]}
+        for ticket, (when, net) in trades.items():
+            if ticket not in still_open:
+                day(when)[1 if net > 0 else 2] += 1
+        return [[k, round(v[0], 2), v[1], v[2]] for k, v in sorted(out.items())]
+
     def open_risk(self, pos, orders):
         total = 0.0
         for x in pos + orders:

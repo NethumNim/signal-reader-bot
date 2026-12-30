@@ -34,6 +34,8 @@ def settings_text():
 
 
 def set_trading(on):
+    if (SETTING.search(settings_text())[2].lower() in ("yes", "true", "on", "1")) == on:
+        return                          # pressed twice: nothing to do, no second restart
     new = SETTING.sub(lambda m: m[1] + ("yes" if on else "no"), settings_text(), count=1)
     (HERE / "settings.ini").write_bytes(new.encode("utf-8"))
     RESTART.set()
@@ -57,6 +59,10 @@ def state():
     s["build"] = (HERE / "BUILD").read_text().strip()
     s["note"], s["update"], s["run"], s["next"] = NOTE["text"], NOTE["update"], RUN, NOTE["next"]
     s["checks"] = NOTE["checks"]
+    try:
+        s["history"] = json.loads((HERE / "history.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        s["history"] = None
     version = HERE / "version.txt"
     s["news"] = version.read_text(encoding="utf-8") if version.exists() else ""
     s["setup"] = SETUP.state()
@@ -87,6 +93,7 @@ class Page(BaseHTTPRequestHandler):
             if not SETUP.active:
                 set_trading(False)
                 forget_channel()
+                RESTART.set()
             return self.reply({})
         if not self.path.startswith("/setup/"):
             return self.send_error(404)

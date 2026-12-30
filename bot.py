@@ -71,12 +71,23 @@ async def run():
     v = "version " + (HERE / "BUILD").read_text().strip()
     print(f"Running ({v}). Keep this window and MT5 open. Press Ctrl+C to stop.", flush=True)
 
+    history = {"next": 0, "today": None}
+
+    def save_history(login, mode, today):       # the profit chart; kept so it also shows while paused
+        if time.time() < history["next"] and today == history["today"]:
+            return
+        history.update(next=time.time() + 60, today=today)
+        data = dict(login=login, mode=mode, today=time.strftime("%Y-%m-%d", time.gmtime(time.time() + 7200)),
+                    days=broker.by_day())
+        (HERE / "history.json").write_text(json.dumps(data), encoding="utf-8")
+
     def status():       # for the app window
         s = dict(time=time.time(), mode="WATCH", max_signal=cfg.max_loss_per_signal, max_day=cfg.max_loss_per_day)
         if cfg.place_trades:
             try:
                 broker.check_account()
                 s.update(broker.overview())
+                save_history(s["login"], s["mode"], s["today"])
             except Refused as e:
                 s.update(mode="PROBLEM", error=str(e))
         (HERE / "status.json").write_text(json.dumps(s), encoding="utf-8")

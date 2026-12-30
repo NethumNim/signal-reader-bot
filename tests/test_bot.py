@@ -1,0 +1,97 @@
+import sys; sys.path.insert(0,'/home/claude/Dragora Signal Reader Bot')
+from types import SimpleNamespace as N
+import time, pytest
+from signal_parser import parse, parse_command, Unclear
+from broker import Broker, Refused, MAGIC
+from core import Handler, load_config
+G=dict(symbol='GOLD')
+@pytest.mark.parametrize('t,side,entry,sl,tps,kind',[
+ ("GOLD BUY NOW 4350-4348\nSL 4343\nTP1 4353\nTP2 4356\nTP3 4380","BUY",(4348,4350),4343,[4353,4356,4380],"AUTO"),
+ ("🔥XAUUSD SELL 4,350.50\nTP 1️⃣: 4347\nTP 2️⃣: 4344\nTP 3️⃣: 4300\n🛑 Stop Loss: 4356","SELL",(4350.5,4350.5),4356,[4347,4344,4300],"AUTO"),
+ ("Buy gold @4350/48 sl: 4343 tp: 4353, 4356, 4380","BUY",(4348,4350),4343,[4353,4356,4380],"AUTO"),
+ ("Sell limit XAU/USD\nEntry: 4360\nSL: 4366\nTP\n4357\n4354\n4330","SELL",(4360,4360),4366,[4357,4354,4330],"LIMIT"),
+ ("**GOLD BUY NOW**\nTP1. 4353\nTP2. 4356\nSL. 4343","BUY",(),4343,[4353,4356],"MARKET"),
+ ("Gold buy stop 4360\nstoploss 4354\nTarget 1 - 4363\nTarget 2 - 4366\nTP3 open","BUY",(4360,4360),4354,[4363,4366],"STOP"),
+ ("Buy gold 4350 - 4347 SL 4343 TP1 4353 TP2 4356 TP3 4380","BUY",(4347,4350),4343,[4353,4356,4380],"AUTO"),
+])
+def test_ok(t,side,entry,sl,tps,kind):
+    s=parse(t); assert (s.symbol,s.side,s.entry,s.sl,s.tps,s.kind)==('GOLD',side,entry,sl,tps,kind)
+def test_fx():
+    s=parse("EURUSD SELL 1.1750\nSL 1.1780\nTP1 1.1730\nTP2 1.1700"); assert s.symbol=='EURUSD' and s.tps==[1.173,1.17] and s.entry==(1.175,1.175)
+@pytest.mark.parametrize('t',["Good morning","TP1 HIT ✅ gold buy +30 pips","Gold buy running 50 pips TP1 done","we will buy soon"])
+def test_chat(t): assert parse(t) is None
+@pytest.mark.parametrize('t',["gold buy now","GOLD BUY 4350 TP 4355","GOLD BUY 4350 SL 4360 TP 4370","GOLD BUY 4350 SL 50 pips TP 100 pips",
+ "GOLD BUY or SELL 4350 SL 4340 TP 4360","BUY 4350 SL 4340 TP 4360","GOLD BUY 4350 SL 4340 TP1 4360 TP2 435","GOLD EURUSD BUY 4350 SL 4340 TP 4360"])
+def test_unclear(t):
+    with pytest.raises(Unclear): parse(t)
+def test_cmd():
+    assert parse_command("Close now")=="CLOSE"; assert parse_command("Move SL to BE")=="BREAKEVEN"; assert parse_command("set breakeven")=="BREAKEVEN"
+    assert parse_command("delete this")=="CANCEL"
+    for x in ("close half","Don't close","close 50%","great"): assert parse_command(x) is None
+class M:
+    DEAL_ENTRY_IN=0;ACCOUNT_TRADE_MODE_DEMO=0;ACCOUNT_MARGIN_MODE_RETAIL_HEDGING=2;SYMBOL_TRADE_MODE_FULL=4
+    ORDER_TYPE_BUY,ORDER_TYPE_SELL,ORDER_TYPE_BUY_LIMIT,ORDER_TYPE_SELL_LIMIT,ORDER_TYPE_BUY_STOP,ORDER_TYPE_SELL_STOP=range(6)
+    ORDER_FILLING_FOK,ORDER_FILLING_IOC,ORDER_FILLING_RETURN=0,1,2
+    TRADE_RETCODE_PLACED,TRADE_RETCODE_DONE,TRADE_RETCODE_DONE_PARTIAL,TRADE_RETCODE_INVALID_FILL=10008,10009,10010,10030
+    TRADE_ACTION_DEAL,TRADE_ACTION_PENDING,TRADE_ACTION_SLTP,TRADE_ACTION_REMOVE=1,5,6,8
+    ORDER_TIME_GTC,ORDER_TIME_SPECIFIED=0,2;POSITION_TYPE_BUY=0
+    def __init__(s): s.sent=[];s.pos=[];s.ords=[];s.dl=[];s.demo=0;s.bid,s.ask=4349.8,4350.0;s.fail=None
+    def account_info(s): return N(trade_mode=s.demo,login=77,margin_mode=2,currency='USD',trade_allowed=True,trade_expert=True)
+    def terminal_info(s): return N(connected=True,trade_allowed=True)
+    def last_error(s): return 'e'
+    def symbol_info(s,n): return N(name=n,trade_mode=4,volume_step=.01,volume_min=.01,digits=2) if n=='GOLD' else None
+    def symbol_select(s,*a): return True
+    def symbol_info_tick(s,n): return N(bid=s.bid,ask=s.ask,time=int(time.time())+7200)
+    def positions_get(s): return tuple(s.pos)
+    def orders_get(s): return tuple(s.ords)
+    def history_deals_get(s,*a): return tuple(s.dl)
+    def order_calc_profit(s,t,n,v,o,c): return (c-o)*(1 if t==0 else -1)*v*100
+    def order_send(s,r):
+        if r['type_filling']!=0 : return N(retcode=10030,comment='fill')
+        if s.fail and r.get('comment','').endswith(s.fail): return N(retcode=10019,comment='no money')
+        s.sent.append(r); k=100+len(s.sent)
+        if r['action']==1 and 'position' not in r: s.pos.append(N(ticket=k,magic=MAGIC,comment=r['comment'],sl=r['sl'],tp=r['tp'],type=r['type'],volume=r['volume'],symbol='GOLD',price_open=r['price']))
+        if r['action']==5: s.ords.append(N(ticket=k,magic=MAGIC,comment=r['comment'],sl=r['sl'],type=r['type'],volume_current=r['volume'],symbol='GOLD',price_open=r['price']))
+        return N(retcode=10009,order=k,comment='')
+SIG="GOLD BUY 4350-4348\nSL 4346\nTP1 4353\nTP2 4356\nTP3 4380"
+@pytest.fixture
+def h(tmp_path):
+    c=load_config(); assert c.place_trades is False and c.real_account==0; c.place_trades=True
+    m=M(); x=Handler(Broker(m,c),c,tmp_path/'d',tmp_path/'l.csv'); x.m=m; return x
+def test_two_tps(h):
+    n=h.handle(1,SIG,2); assert n.startswith('OPENED') and [r['tp'] for r in h.m.sent]==[4353,4356]
+    assert '$8.00' in n and all(r['sl']==4346 and r['volume']==.01 for r in h.m.sent)
+    h.handle(1,SIG,2); h.handle(1,SIG,2,edited=True); assert len(h.m.sent)==2
+def test_real_locked(h):
+    h.m.demo=2; assert 'REAL' in h.handle(1,SIG,2) and not h.m.sent
+    h.cfg.real_account=77; h.handle(2,SIG,2); assert len(h.m.sent)==2
+def test_watch(h): h.cfg.place_trades=False; assert 'READ OK' in h.handle(1,SIG,2) and not h.m.sent
+def test_old(h): assert 'old' in h.handle(1,SIG,500) and not h.m.sent
+def test_risk(h): assert 'too risky' in h.handle(1,SIG.replace('4346','4340'),2) and not h.m.sent
+def test_wait(h):
+    h.m.bid,h.m.ask=4351.8,4352; assert 'WAITING' in h.handle(1,SIG,2); assert all(r['type']==2 and r['price']==4350 for r in h.m.sent)
+def test_past(h):
+    h.m.bid,h.m.ask=4354,4354.2; assert 'reached' in h.handle(1,SIG,2)
+    h.m.bid,h.m.ask=4345,4345.2; assert 'passed' in h.handle(2,SIG,2)
+def test_daily(h):
+    h.handle(1,SIG,2); assert 'OPENED' in h.handle(2,SIG,2); assert 'signals open' in h.handle(3,SIG,2)
+    h.m.pos=[]; h.m.dl=[N(position_id=1,magic=MAGIC,profit=0,commission=0,swap=0,time=time.time()+7200),N(position_id=1,magic=0,profit=-15,commission=0,swap=0,time=time.time()+7200)]
+    assert 'daily limit' in h.handle(4,SIG,2)
+def test_partial(h): h.m.fail='t2'; n=h.handle(1,SIG,2); assert '1 x' in n and 'PROBLEM' in n
+def test_manage(h):
+    h.handle(1,SIG,2); assert 'not in profit' in h.handle(5,"move sl to be",2,1)
+    h.m.bid=4352; assert 'moved' in h.handle(6,"move sl to be",2,1); assert 'closed' in h.handle(7,"close now",2,1)
+    assert h.handle(8,"close now",2) is None
+    assert 'CHECK' in h.handle(9,"nice",2,1)
+def test_overview(h):
+    h.handle(1,SIG,2)
+    for p in h.m.pos: p.price_current=4351; p.profit=1.0
+    h.m.account_info=lambda:N(trade_mode=0,login=77,balance=100.0)
+    h.m.dl=[N(position_id=1,magic=MAGIC,entry=0,comment='s9t1',profit=0,commission=0,swap=0,time=time.time()),N(position_id=1,magic=0,entry=1,comment='x',profit=3,commission=0,swap=0,time=time.time()+7200)]
+    o=h.broker.overview(); t,=o['trades']
+    assert t['goals']==[['1',4353],['2',4356]] and t['profit']==2 and o['risk']==8 and o['today']==3 and o['closed']==[3] and h.broker.closed()[0][1]=='1'
+def test_by_day(h):
+    D=86400; t=1798000000
+    mk=lambda i,p,when,m=0,e=1: N(position_id=i,magic=m,entry=e,comment='s1t1',profit=p,commission=0,swap=0,time=when)
+    h.m.dl=[mk(1,0,t,MAGIC,0),mk(1,5,t+D),mk(2,0,t+D,MAGIC,0),mk(2,-3,t+D+9),mk(3,99,t)]
+    d=h.broker.by_day(); assert [x[1:] for x in d]==[[0.0,0,0],[2.0,1,1]] and d[0][0]<d[1][0]
