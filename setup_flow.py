@@ -7,6 +7,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import threading
 import time
 from pathlib import Path
@@ -82,20 +83,23 @@ def safe_home():
 
 def desktop_icon(ask=False):
     """Puts the robot on the desktop. By itself only once; the button does it again. True if it worked."""
-    done = HERE / "icon_made.txt"
+    done = HERE / "icon_made_2.txt"
     if os.name != "nt" or (done.exists() and not ask):
         return False
     script = ("$ErrorActionPreference='Stop';"
               "$f=Join-Path ([Environment]::GetFolderPath('Desktop')) 'Dragora Signal Reader Bot.lnk';"
               "$s=(New-Object -ComObject WScript.Shell).CreateShortcut($f);"
-              "$s.TargetPath=(Join-Path $env:BOT_HOME 'START HERE.bat');$s.WorkingDirectory=$env:BOT_HOME;"
-              "$s.IconLocation=(Join-Path $env:BOT_HOME 'robot.ico');$s.WindowStyle=7;$s.Save();"
+              "$s.TargetPath=$env:BOT_EXE;$s.Arguments=$env:BOT_ARGS;$s.WorkingDirectory=$env:BOT_HOME;"
+              "$s.IconLocation=(Join-Path $env:BOT_HOME 'robot.ico');$s.Save();"
               "if(-not (Test-Path $f)){exit 1}")
     try:
         home = safe_home()
         (home / "robot.ico").write_bytes(base64.b64decode(ICON))
+        quiet = Path(sys.executable).with_name("pythonw.exe")       # opens without a black window
+        exe, args = (quiet, f'"{home / "start.py"}"') if quiet.exists() else (home / "START HERE.bat", "")
         r = subprocess.run(["powershell", "-NoProfile", "-Command", script], timeout=60,
-                           env={**os.environ, "BOT_HOME": str(home)})
+                           env={**os.environ, "BOT_HOME": str(home), "BOT_EXE": str(exe), "BOT_ARGS": args},
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         if r.returncode == 0:
             done.touch()
             print("The robot is on your desktop. Double-click it next time.", flush=True)

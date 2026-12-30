@@ -17,9 +17,11 @@ from setup_flow import SETUP, Problem, desktop_icon, forget_channel
 
 HERE = Path(__file__).resolve().parent
 PORT = 8765
-NOTE = {"text": ""}
+NOTE = {"text": "", "update": "checking"}     # update: checking, ok, new or error
 TOKEN = secrets.token_urlsafe(24)       # only our own page knows it
+RUN = secrets.token_hex(4)              # changes when the app restarts, so the window reloads itself
 RESTART = threading.Event()
+QUIT = threading.Event()
 SETTING = re.compile(r"^(place_trades\s*=\s*)(\w+)", re.M)
 
 
@@ -52,7 +54,7 @@ def state():
         pass
     s["rows"] = rows[::-1][:40]
     s["build"] = (HERE / "BUILD").read_text().strip()
-    s["note"] = NOTE["text"]
+    s["note"], s["update"], s["run"] = NOTE["text"], NOTE["update"], RUN
     s["setup"] = SETUP.state()
     text = settings_text()
     s["on"] = SETTING.search(text)[2].lower() in ("yes", "true", "on", "1")
@@ -71,6 +73,9 @@ class Page(BaseHTTPRequestHandler):
         if self.path in ("/start", "/pause"):
             set_trading(self.path == "/start")
             return self.reply({})
+        if self.path == "/quit":
+            self.reply({})
+            return QUIT.set()
         if self.path == "/desktop":
             return self.reply({"ok": desktop_icon(ask=True)})
         if self.path == "/channel":         # pick another channel
@@ -129,6 +134,7 @@ def serve():
     """Raises OSError if the bot is already running on this computer."""
     s = Server(("127.0.0.1", PORT), Page)
     threading.Thread(target=s.serve_forever, daemon=True).start()
+    return s
 
 
 def open_window():

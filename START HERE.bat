@@ -31,11 +31,10 @@ if errorlevel 1 (
   )
 )
 echo   Ready! The purple window is opening.
-echo   Keep this black window open. You can make it small.
-echo.
+echo   This black window closes by itself.
 %PY% start.py
-pause
-exit /b
+if errorlevel 1 pause
+exit
 
 :find
 set "PY="

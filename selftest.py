@@ -2,6 +2,9 @@
 import ast
 from pathlib import Path
 
+import panel  # noqa: F401  (these three must at least load)
+import setup_flow  # noqa: F401
+import start  # noqa: F401
 from core import load_config
 from signal_parser import Unclear, parse
 

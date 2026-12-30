@@ -7,6 +7,7 @@ the new one fails. settings.ini and the Telegram login can never be part of an u
 import configparser
 import hashlib
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -85,12 +86,15 @@ def download():
 def watch_github():
     while True:
         try:
-            download()
+            if download():
+                panel.NOTE["update"] = "new"
+            elif not READY.exists():
+                panel.NOTE["update"] = "ok"
             panel.NOTE["text"] = ""
         except Exception as e:
             if not panel.NOTE["text"]:      # say it once, not every 20 seconds
                 say(f"Could not check for updates: {e}")
-            panel.NOTE["text"] = "Could not check for updates"
+            panel.NOTE.update(text="Could not check for updates", update="error")
         time.sleep(EVERY)
 
 
@@ -152,33 +156,86 @@ def rollback():
     pip()
 
 
+def hide():
+    """Started from the black window: carry on without it. True if a hidden copy took over."""
+    quiet = Path(sys.executable).with_name("pythonw.exe")
+    if os.name != "nt" or Path(sys.executable).stem.lower() == "pythonw" or not quiet.exists():
+        return False
+    subprocess.Popen([str(quiet), str(HERE / "start.py")], cwd=HERE, close_fds=True,
+                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                     creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP)
+    print("The robot now works by itself. You can close this black window.")
+    return True
+
+
+def start_again():
+    quiet = Path(sys.executable).with_name("pythonw.exe")
+    exe = quiet if os.name == "nt" and quiet.exists() else sys.executable
+    say("Restarting the app to finish the update.")
+    subprocess.Popen([str(exe), str(HERE / "start.py")], cwd=HERE, env={**os.environ, "BOT_AGAIN": "1"},
+                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                     creationflags=getattr(subprocess, "DETACHED_PROCESS", 0))
+
+
+def open_log():
+    """Without a window, messages go to robot.log."""
+    log = HERE / "robot.log"
+    if log.exists() and log.stat().st_size > 1_000_000:
+        log.replace(HERE / "robot.old.log")
+    sys.stdout = sys.stderr = log.open("a", encoding="utf-8", buffering=1)
+
+
 def main():
-    try:
-        panel.serve()
-    except OSError:
+    again = os.environ.pop("BOT_AGAIN", "")         # restarted by an update: the window is open already
+    for n in range(20 if again else 1):
+        try:
+            server = panel.serve()
+            break
+        except OSError:
+            time.sleep(1 if again else 0)
+    else:
         print("The bot is already running on this computer.")
         panel.open_window()
         return
-    panel.open_window()
+    if not again:
+        panel.open_window()
     threading.Thread(target=setup_flow.desktop_icon, daemon=True).start()
     threading.Thread(target=watch_github, daemon=True).start()
-    trial_until, build = 0, None
+    trial_until, build, renew = 0, None, False
     while True:
         if not setup_flow.ready():
             say("Follow the steps in the purple window.")
             setup_flow.SETUP.begin()
             while setup_flow.SETUP.active:
-                time.sleep(0.5)
+                if panel.QUIT.wait(0.5):
+                    return
         panel.RESTART.clear()
         FLAG.unlink(missing_ok=True)
-        p = subprocess.Popen([sys.executable, "bot.py", "run"], cwd=HERE)
+        p = subprocess.Popen([sys.executable, "-u", "bot.py", "run"], cwd=HERE, stdin=subprocess.DEVNULL,
+                             stdout=sys.stdout, stderr=sys.stderr)
         info, restart = None, False
         while p.poll() is None:
             time.sleep(1)
+            if panel.QUIT.is_set():         # let it finish the message it is on
+                FLAG.touch()
+                try:
+                    p.wait(60)
+                except subprocess.TimeoutExpired:
+                    p.terminate()
+                FLAG.unlink(missing_ok=True)
+                say("Turned off.")
+                return
             if panel.RESTART.is_set() and not info:
                 panel.RESTART.clear()
                 restart = True
                 FLAG.touch()
+            if renew and time.time() > trial_until and not info:    # the new version works: restart the app too
+                FLAG.touch()
+                p.wait()
+                server.shutdown()
+                server.server_close()
+                start_again()
+                return
             if info or not READY.exists() or time.time() < trial_until:
                 continue
             try:
@@ -199,28 +256,36 @@ def main():
             say(f"Updated to: {info['version']}")
             trial_until, build = time.time() + TRIAL, info.get("build")
             if {"start.py", "panel.py", "setup_flow.py"} & set(info["files"]):
-                say("Part of this update is used the next time you open START HERE.")
+                renew = True
         elif restart:
             continue
         elif p.returncode not in (0, 2) and time.time() < trial_until:
             say("The new version did not start. Going back to the old one.")
             rollback()
             mark_bad(build)
+            renew = False
             trial_until = 0
         elif p.returncode == 0:
             return
         elif p.returncode == 2:             # something to fix, the window says what
             for _ in range(10):
+                if panel.QUIT.is_set():
+                    return
                 if not panel.RESTART.wait(1):
                     continue
                 panel.RESTART.clear()
                 break
         else:
             say("The bot stopped by itself. Starting it again in 15 seconds.")
-            time.sleep(15)
+            if panel.QUIT.wait(15):
+                return
 
 
 if __name__ == "__main__":
+    if hide():
+        sys.exit()
+    if sys.stdout is None or "BOT_AGAIN" in os.environ or Path(sys.executable).stem.lower() == "pythonw":
+        open_log()
     try:
         main()
     except KeyboardInterrupt:

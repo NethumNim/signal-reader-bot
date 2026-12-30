@@ -12,5 +12,7 @@ incoming/
 backup/
 trial/
 __pycache__/
-icon_made.txt
+icon_made*
+robot.log
+robot.old.log
 robot.ico

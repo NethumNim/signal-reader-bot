@@ -2,7 +2,8 @@ DRAGORA SIGNAL READER BOT
 
 HOW TO START
 Double-click START HERE. After the first time, use the robot icon on your desktop. The robot in the purple window shows you every step.
-Keep the small black window open while the robot works.
+The robot keeps working when you close the purple window. To stop it, press
+"Turn off the robot" at the bottom of the window.
 
 YOU NEED
 - Windows 10 or 11 (64-bit). It does not run on a Mac.

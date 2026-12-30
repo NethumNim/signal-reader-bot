@@ -1,19 +1,19 @@
 {
- "build": 9,
- "version": "Updates arrive in seconds",
+ "build": 10,
+ "version": "No black window, version at the top, off button",
  "files": {
-  "BUILD": "19581e27de7ced00ff1ce50b2047e7a567c76b1cbaebabe5ef03f7c3017bb5b7",
-  "README.txt": "5f81b50c27a8b6e1f1f63c15b470f9e57e18c8a96c995a0e4a8c516b19b2a07b",
+  "BUILD": "4a44dc15364204a80fe80e9039455cc1608281820fe2b24f1e5233ade6af1dd5",
+  "README.txt": "064f2c4010660c8c2640df36045907475fea8b01a2274aae5fa14e6aa56a49c1",
   "bot.py": "50f090da700b6425150056956ec355d1dfc769303bc06069286a511680e38981",
   "broker.py": "d2d1792e1521edff9ef9f736be6506da02651f52bbc630eceb6aa3e658268b59",
   "core.py": "49f66e3c16fe499952ac908feb585ff985ad0815a4d829f81780304d6e71ded0",
-  "panel.html": "1c1c7c71a7e29a9af174e84ea402dbfdd167853baec5049a8b45ac1119965496",
-  "panel.py": "1ba428584d8b0141833d99350b44e435510184bcb6a63b27cae7479842bd22ec",
+  "panel.html": "69637fe34fb3b7037eab52f3d71d07a4c835ac822332677540bf7ab8d479baf9",
+  "panel.py": "987d257bf64a52e767fe936ae20245069c927b3735b8005df5d8c82c4fed5796",
   "requirements.txt": "3d7ec16f365dc09cf21506a1adffaf55836e555b852e92f37828cc3b924de5b8",
-  "selftest.py": "24bf8a8e24360a432c9ec282a3cb7e045438f887024768bbc8c50cda884964e4",
+  "selftest.py": "454bcef9a1aed2b1162d76ed3b12fb6a4a3c64381ec99426ce20096d73ce1968",
   "settings.example.ini": "00ad55399c737e97213ab1520d22bc6107e1407ed5179f96f7ff3921bf27e907",
-  "setup_flow.py": "6482bef3aba5c834cd70c2e2b2bb77b0f45adbbc3ea1d429a8ca6c3fd16bcee5",
+  "setup_flow.py": "8d556c47936fbd46ba0a2afd8d29affe50ab86f74ae69d50ea42227735c478a7",
   "signal_parser.py": "02a24df07dad09c37ae5cc3efce126e27797c14d1ccc293dced95114043711bd",
-  "start.py": "cf341a55a35f52927ee0b48b3e38db7bae866f0080485ac65a72410053d1a021"
+  "start.py": "c855ed9211ff192a05cfe00731904849c9d18349a455a66ea201e1ea538270db"
  }
 }
