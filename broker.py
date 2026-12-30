@@ -1,0 +1,243 @@
+"""All MetaTrader 5 work. Every order passes the safety checks here."""
+import time
+from datetime import datetime, timedelta, timezone
+
+MAGIC = 20261230
+
+
+class Refused(Exception):
+    pass
+
+
+class Broker:
+    def __init__(self, mt5, cfg):
+        self.mt5, self.cfg = mt5, cfg
+
+    def connect(self):
+        if self.mt5.terminal_info() is None and not self.mt5.initialize():
+            raise Refused(f"cannot connect to MT5 {self.mt5.last_error()}. Is it open and logged in?")
+        self.check_account()
+
+    def check_account(self):
+        """Run before every order: the account in MT5 may have been switched."""
+        m = self.mt5
+        a, t = m.account_info(), m.terminal_info()
+        if a is None or t is None or not t.connected:
+            raise Refused("MT5 is not connected")
+        if a.trade_mode != m.ACCOUNT_TRADE_MODE_DEMO and a.login != self.cfg.real_account:
+            raise Refused("this is a REAL account and the bot is locked to demo")
+        if a.margin_mode != m.ACCOUNT_MARGIN_MODE_RETAIL_HEDGING:
+            raise Refused("this account type (netting) is not supported")
+        if a.currency != "USD":
+            raise Refused("the account must be in USD")
+        if not t.trade_allowed or not a.trade_allowed or not a.trade_expert:
+            raise Refused("trading is off. Press the 'Algo Trading' button in MT5 so it is green")
+        return a
+
+    def symbol(self, name):
+        m = self.mt5
+        bases = {"GOLD": ["GOLD", "XAUUSD"], "SILVER": ["SILVER", "XAGUSD"]}.get(name, [name])
+        ok = []
+        for s in [b + x for b in bases for x in ("", "#", "micro", "m#")]:
+            i = m.symbol_info(s)
+            if i and i.trade_mode == m.SYMBOL_TRADE_MODE_FULL:
+                ok.append(i)
+        if not ok:
+            raise Refused(f"{name} was not found on this account")
+        if not m.symbol_select(ok[0].name, True):
+            raise Refused(f"cannot open {ok[0].name}")
+        return ok[0]
+
+    def ours(self):
+        m = self.mt5
+        pos, orders = m.positions_get(), m.orders_get()
+        if pos is None or orders is None:
+            raise Refused("cannot read open trades from MT5")
+        return [p for p in pos if p.magic == MAGIC], [o for o in orders if o.magic == MAGIC]
+
+    def deals(self, days=30):
+        now = datetime.now(timezone.utc)
+        d = self.mt5.history_deals_get(now - timedelta(days=days), now + timedelta(days=1))
+        if d is None:
+            raise Refused("cannot read trade history from MT5")
+        ids = {x.position_id for x in d if x.magic == MAGIC}
+        return [x for x in d if x.position_id in ids]
+
+    @staticmethod
+    def net(d):
+        return d.profit + d.commission + d.swap + getattr(d, "fee", 0)
+
+    def today_net(self, server_time):
+        start = server_time - server_time % 86400
+        return sum(self.net(d) for d in self.deals(3) if d.time >= start)
+
+    def today_loss(self, server_time):
+        return max(0.0, -self.today_net(server_time))
+
+    def closed(self, days=30):
+        """Finished trades, oldest first: (time, "1" or "2" for the take profit, result in dollars)."""
+        still_open, out = {p.ticket for p in self.ours()[0]}, {}
+        for d in self.deals(days):
+            if d.position_id in still_open:
+                continue
+            t = out.setdefault(d.position_id, [0, "", 0.0])
+            t[0], t[2] = max(t[0], d.time), t[2] + self.net(d)
+            if d.entry == self.mt5.DEAL_ENTRY_IN:
+                t[1] = d.comment.rsplit("t", 1)[-1]
+        return sorted(map(tuple, out.values()))
+
+    def open_risk(self, pos, orders):
+        total = 0.0
+        for x in pos + orders:
+            if not x.sl:
+                raise Refused("an open trade has no stop loss")
+            vol = x.volume if hasattr(x, "volume") else x.volume_current
+            r = self.mt5.order_calc_profit(x.type % 2, x.symbol, vol, x.price_open, x.sl)
+            if r is None:
+                raise Refused("cannot work out the risk of open trades")
+            total += max(0.0, -r)
+        return total
+
+    def overview(self):
+        """Everything the app window shows."""
+        m = self.mt5
+        a = m.account_info()
+        pos, orders = self.ours()
+        trades = {}
+        for x, waiting in [(p, False) for p in pos] + [(o, True) for o in orders]:
+            key, tp = x.comment.rsplit("t", 1) if "t" in x.comment else (str(x.ticket), "1")
+            t = trades.setdefault(key + str(waiting), dict(
+                symbol=x.symbol, side="SELL" if x.type % 2 else "BUY", waiting=waiting, entry=x.price_open,
+                sl=x.sl, now=x.price_current, profit=0.0, goals=[]))
+            t["goals"].append([tp, x.tp])
+            t["profit"] += 0 if waiting else x.profit
+        try:
+            risk = self.open_risk(pos, orders)
+        except Refused:
+            risk = None
+        return dict(mode="DEMO" if a.trade_mode == m.ACCOUNT_TRADE_MODE_DEMO else "REAL", login=a.login,
+                    balance=a.balance, today=self.today_net(int(time.time()) + 7200), risk=risk,
+                    trades=list(trades.values()), closed=[round(c[2], 2) for c in self.closed()][-12:])
+
+    def plan(self, s):
+        """Decide what to send. Returns (symbol info, order type, price, tps, risk)."""
+        m, c = self.mt5, self.cfg
+        info = self.symbol(s.symbol)
+        tick = m.symbol_info_tick(info.name)
+        if not tick or not tick.ask or not tick.bid:
+            raise Refused("no live price")
+        buy, sign = s.side == "BUY", 1 if s.side == "BUY" else -1
+        now = tick.ask if buy else tick.bid
+        if abs(s.sl - now) / now > 0.10 or (s.entry and abs(s.entry[0] - now) / now > 0.05):
+            raise Refused(f"prices are too far from the market ({now})")
+        if (now - s.sl) * sign <= 0:
+            raise Refused("price has already passed the stop loss")
+        near = s.entry[1 if buy else 0] if s.entry else now     # first price reached
+        slack = abs(near - s.sl) * 0.10
+        kind = s.kind
+        if kind == "AUTO":      # in the zone (or slightly past it): now. Else wait for it.
+            kind = "MARKET" if (now - near) * sign <= slack else "LIMIT"
+        if kind == "LIMIT" and (now - near) * sign <= 0:
+            kind = "MARKET"     # already at the limit price or better
+        if kind == "STOP" and (near - now) * sign <= 0:
+            if (now - near) * sign > slack:
+                raise Refused("price has already run past the entry")
+            kind = "MARKET"
+        if (s.tps[0] - now) * sign <= 0:
+            raise Refused("price has already reached take profit 1")
+        price = now if kind == "MARKET" else near
+        otype = getattr(m, "ORDER_TYPE_" + s.side + ("" if kind == "MARKET" else "_" + kind))
+
+        tps, lot = s.tps[:c.use_take_profits], c.lot
+        steps = lot / info.volume_step
+        if lot < info.volume_min or abs(steps - round(steps)) > 1e-6:
+            raise Refused(f"lot {lot} is not allowed for {info.name} (smallest is {info.volume_min})")
+        one = m.order_calc_profit(m.ORDER_TYPE_BUY if buy else m.ORDER_TYPE_SELL,
+                                  info.name, lot, price, s.sl)
+        if one is None or one >= 0:
+            raise Refused("cannot work out the risk")
+        return info, otype, price, tps, -one * len(tps), tick
+
+    def check_limits(self, risk, tick):
+        c = self.cfg
+        if risk > c.max_loss_per_signal:
+            raise Refused(f"too risky: could lose ${risk:.2f}, your limit is ${c.max_loss_per_signal:.2f}")
+        pos, orders = self.ours()
+        if len({x.comment.split("t")[0] for x in pos + orders}) >= c.max_open_signals:
+            raise Refused(f"already {c.max_open_signals} signals open")
+        lost = self.today_loss(tick.time)
+        open_risk = self.open_risk(pos, orders)
+        if lost + open_risk + risk > c.max_loss_per_day:
+            raise Refused(f"daily limit: lost ${lost:.2f} today, ${open_risk:.2f} at risk in open "
+                          f"trades, this one adds ${risk:.2f}. Your limit is ${c.max_loss_per_day:.2f}")
+
+    def send(self, req):
+        m = self.mt5
+        r = None
+        for fill in (m.ORDER_FILLING_IOC, m.ORDER_FILLING_FOK, m.ORDER_FILLING_RETURN):
+            r = m.order_send({**req, "type_filling": fill})
+            if r is None or r.retcode != m.TRADE_RETCODE_INVALID_FILL:
+                break
+        good = (m.TRADE_RETCODE_DONE, m.TRADE_RETCODE_PLACED, m.TRADE_RETCODE_DONE_PARTIAL)
+        if r is None or r.retcode not in good:
+            raise Refused(f"MT5 said no: {r.comment if r else m.last_error()} ({r.retcode if r else '-'})")
+        return r
+
+    def trade(self, s, msg_id, on_ticket):
+        """on_ticket(ticket, tp number) is called as each order is accepted."""
+        m = self.mt5
+        self.check_account()
+        info, otype, price, tps, risk, tick = self.plan(s)
+        self.check_limits(risk, tick)
+        market = otype in (m.ORDER_TYPE_BUY, m.ORDER_TYPE_SELL)
+        done, errors = 0, []
+        for n, tp in enumerate(tps, 1):
+            req = dict(symbol=info.name, volume=self.cfg.lot, type=otype,
+                       price=round(price, info.digits), sl=round(s.sl, info.digits),
+                       tp=round(tp, info.digits), magic=MAGIC, comment=f"s{msg_id}t{n}")
+            if market:
+                req.update(action=m.TRADE_ACTION_DEAL, deviation=30, type_time=m.ORDER_TIME_GTC)
+            else:
+                req.update(action=m.TRADE_ACTION_PENDING, type_time=m.ORDER_TIME_SPECIFIED,
+                           expiration=int(tick.time + self.cfg.pending_hours * 3600))
+            try:
+                r = self.send(req)
+                on_ticket(r.order, n)
+                done += 1
+            except Refused as e:
+                errors.append(f"TP{n}: {e}")
+        if not done:
+            raise Refused("; ".join(errors))
+        text = (f"{'OPENED' if market else 'WAITING at ' + format(price, '.' + str(info.digits) + 'f')}: "
+                f"{s.side} {info.name}, {done} x {self.cfg.lot} lot, SL {s.sl}, "
+                f"TP {' and '.join(map(str, tps))}, about ${risk:.2f} at risk")
+        return text + (" | PROBLEM: " + "; ".join(errors) if errors else "")
+
+    def manage(self, tickets, cmd):
+        m = self.mt5
+        self.check_account()
+        pos, orders = self.ours()
+        out = []
+        for o in orders:
+            if o.ticket in tickets and cmd in ("CLOSE", "CANCEL"):
+                self.send(dict(action=m.TRADE_ACTION_REMOVE, order=o.ticket))
+                out.append(f"cancelled {o.ticket}")
+        for p in pos:
+            if p.ticket not in tickets:
+                continue
+            buy = p.type == m.POSITION_TYPE_BUY
+            tick = m.symbol_info_tick(p.symbol)
+            now = tick.bid if buy else tick.ask
+            if cmd == "CLOSE":
+                self.send(dict(action=m.TRADE_ACTION_DEAL, position=p.ticket, symbol=p.symbol,
+                               volume=p.volume, type=m.ORDER_TYPE_SELL if buy else m.ORDER_TYPE_BUY,
+                               price=now, deviation=50, magic=MAGIC))
+                out.append(f"closed {p.ticket}")
+            elif cmd == "BREAKEVEN":
+                if (now - p.price_open) * (1 if buy else -1) <= 0:
+                    out.append(f"{p.ticket} is not in profit, stop loss not moved")
+                    continue
+                self.send(dict(action=m.TRADE_ACTION_SLTP, position=p.ticket, symbol=p.symbol,
+                               sl=p.price_open, tp=p.tp))
+                out.append(f"stop loss moved to entry on {p.ticket}")
+        return "; ".join(out) or "nothing open for that signal"

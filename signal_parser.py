@@ -1,0 +1,169 @@
+"""Turns a Telegram message into a trade signal. Rule: if anything is unclear, refuse."""
+import re
+import unicodedata
+from dataclasses import dataclass
+
+ALIASES = [
+    (r"XAU\s*/?\s*USD|\bXAU\b|\bGOLD\b", "GOLD"),
+    (r"XAG\s*/?\s*USD|\bXAG\b|\bSILVER\b", "SILVER"),
+    (r"BTC\s*/?\s*USDT?|\bBTC\b|\bBITCOIN\b", "BTCUSD"),
+    (r"ETH\s*/?\s*USDT?|\bETH\b|\bETHEREUM\b", "ETHUSD"),
+]
+CUR = "USD|EUR|GBP|JPY|CHF|AUD|NZD|CAD"
+PAIR = re.compile(rf"\b({CUR})\s*/?\s*({CUR})\b")
+NUM = r"\d+(?:\.\d+)?"
+SL = r"\b(?:SL|S/L|S\.L\.?|STOP\s*-?\s*LOSS)(?![A-Z])"
+TP = r"(?:\bTPS?|\bT/P|\bT\.P\.?|\bTAKE\s*-?\s*PROFITS?|\bTARGETS?)(?![A-Z])"
+RESULT = re.compile(r"\b(HIT|REACHED|SECURED|BOOKED|CLOSED|RUNNING|SMASHED|DONE)\b")
+
+
+@dataclass
+class Signal:
+    symbol: str
+    side: str            # BUY or SELL
+    kind: str            # MARKET, LIMIT, STOP or AUTO
+    entry: tuple         # () or (low, high)
+    sl: float
+    tps: list            # every take profit in the message, nearest first
+
+
+class Unclear(Exception):
+    """Looks like a signal, but cannot be read safely."""
+
+
+def clean(text):
+    t = unicodedata.normalize("NFKC", text or "").upper()
+    t = re.sub(r"[\uFE0F\u20E3\u200B-\u200F*_`~]", "", t)
+    t = re.sub(r"[\u2010-\u2015\u2212]", "-", t)
+    t = re.sub(r"(?<=\d),(?=\d{3}(?!\d))", "", t)      # 4,350.5 -> 4350.5
+    return "\n".join(re.sub(r"[ \t]+", " ", x).strip() for x in t.splitlines())
+
+
+def find_symbol(t):
+    found = {name for pat, name in ALIASES if re.search(pat, t)}
+    found |= {a + b for a, b in PAIR.findall(t) if a != b}
+    if len(found) > 1:
+        raise Unclear("more than one symbol")
+    return found.pop() if found else None
+
+
+def numbers(s):
+    if re.search(rf"{NUM}\s*(?:PIPS?|POINTS?|%)", s):
+        raise Unclear("levels are given in pips or percent, not prices")
+    return [float(x) for x in re.findall(NUM, s)]
+
+
+def cut_levels(t, label):
+    """Collect prices after each label. Returns (prices, text without them)."""
+    out, keep, lines, i = [], [], t.split("\n"), 0
+    stop = re.compile(rf"{SL}|{TP}|\bENTRY\b|\bBUY\b|\bSELL\b")
+    lab = re.compile(label + r"\s*(?:[1-9](?![\d]|\.\d)(?=\s*[^\s\d]*\s*\d|\s*[^\d]*$))?")
+    while i < len(lines):
+        line = lines[i]
+        i += 1
+        while (m := lab.search(line)):
+            nxt = stop.search(line, m.end())
+            end = nxt.start() if nxt else len(line)
+            got = numbers(line[m.end():end])
+            line = line[:m.start()] + " " + line[end:]
+            if not got and not nxt:         # the price is on the next line(s)
+                while i < len(lines) and re.fullmatch(rf"[^A-Z\d]*{NUM}[^A-Z\d]*|", lines[i]):
+                    got += numbers(lines[i])
+                    i += 1
+            out += got
+        keep.append(line)
+    return out, "\n".join(keep)
+
+
+def parse(text):
+    """Signal, or None if this is not a signal. Raises Unclear if in doubt."""
+    t = clean(text)
+    sides = {"BUY" if s in ("BUY", "LONG") else "SELL"
+             for s in re.findall(r"\b(BUY|SELL|LONG|SHORT)\b", t)}
+    has_sl, has_tp = re.search(SL, t), re.search(TP, t)
+    if not sides or RESULT.search(t):
+        return None
+    symbol = find_symbol(t)
+    if not (has_sl or has_tp):
+        if symbol:
+            raise Unclear("no stop loss or take profit in the message")
+        return None
+    if len(sides) > 1:
+        raise Unclear("both buy and sell in one message")
+    if not symbol:
+        raise Unclear("no symbol found")
+    if not has_sl:
+        raise Unclear("no stop loss")
+    side = sides.pop()
+
+    tps, rest = cut_levels(t, TP)
+    sls, rest = cut_levels(rest, SL)
+    if len(sls) != 1:
+        raise Unclear("stop loss is not one clear price")
+    if not tps:
+        raise Unclear("no take profit price")
+    sl = sls[0]
+
+    # Entry: numbers on the line with ENTRY, else on the BUY/SELL line
+    for pat, _ in ALIASES:
+        rest = re.sub(pat, " ", rest)
+    rest = PAIR.sub(" ", rest)
+    lines = rest.split("\n")
+    entry = []
+    for key in (r"\bENTRY\b|\bENTER\b|\bZONE\b|@", r"\b(?:BUY|SELL|LONG|SHORT)\b"):
+        for n, line in enumerate(lines):
+            if re.search(key, line):
+                entry = re.findall(NUM, line)
+                if not entry and n + 1 < len(lines) and re.fullmatch(
+                        rf"[^A-Z\d]*{NUM}(?:\s*[-/]\s*{NUM})?[^A-Z\d]*", lines[n + 1]):
+                    entry = re.findall(NUM, lines[n + 1])
+            if entry:
+                break
+        if entry:
+            break
+    if len(entry) > 2:
+        raise Unclear("entry price is not clear")
+    if len(entry) == 2:
+        a, b = entry
+        whole = a.split(".")[0]
+        if "." not in b and len(b) < len(whole):         # 4350-48 means 4350-4348
+            b = whole[:-len(b)] + b
+        entry = [a, b]
+    entry = tuple(sorted(float(x) for x in entry))
+    if len(entry) == 1:
+        entry *= 2
+
+    kind = "AUTO"
+    if re.search(r"\b(BUY|SELL)\s*-?\s*LIMIT\b", t):
+        kind = "LIMIT"
+    elif re.search(r"\b(BUY|SELL)\s*-?\s*STOP\b(?!\s*-?\s*LOSS)", t):
+        kind = "STOP"
+    elif not entry:
+        kind = "MARKET"
+    if kind in ("LIMIT", "STOP") and not entry:
+        raise Unclear("pending order without an entry price")
+
+    sign = 1 if side == "BUY" else -1
+    if [x * sign for x in tps] != sorted({x * sign for x in tps}):
+        raise Unclear("take profits are not in order")
+    if (tps[0] - sl) * sign <= 0:
+        raise Unclear("stop loss is on the wrong side")
+    if entry:
+        worst, best = (entry[1], entry[0]) if side == "BUY" else entry
+        if (best - sl) * sign <= 0 or (tps[0] - worst) * sign <= 0:
+            raise Unclear("entry is not between stop loss and take profit")
+    return Signal(symbol, side, kind, entry, sl, tps)
+
+
+def parse_command(text):
+    """Only used when the message is a REPLY to a signal we traded."""
+    t = clean(text)
+    if re.search(r"\b(HALF|PARTIALS?|\d+\s*%|DON'?T|DO NOT|NOT|IF|WHEN|AFTER)\b|\d%", t):
+        return None
+    if re.search(r"\b(CANCEL|DELETE)\b", t):
+        return "CANCEL"
+    if re.search(r"\bCLOSE\b", t):
+        return "CLOSE"
+    if re.search(r"\b(BREAK\s*-?\s*EVEN|BE)\b|\bSL\s*(TO|AT)\s*ENTRY\b", t):
+        return "BREAKEVEN"
+    return None

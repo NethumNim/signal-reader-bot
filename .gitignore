@@ -1,0 +1,14 @@
+# Private or personal: never goes online
+settings.ini
+telegram.ini
+*.session*
+bot.db*
+messages.csv
+status.json
+stop.flag
+bad_builds.txt
+version.txt
+incoming/
+backup/
+trial/
+__pycache__/

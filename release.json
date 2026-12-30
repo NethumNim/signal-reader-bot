@@ -1,0 +1,19 @@
+{
+ "build": 5,
+ "version": "Safer online updates",
+ "files": {
+  "BUILD": "ef2d127de37b942baad06145e54b0c619a1f22327b2ebbcfbec78f5564afe39d",
+  "README.txt": "cfb4a4ce5db6f5d7aaec00e5851ecce5eaf37fa1915f022857c1dda67efb37d8",
+  "bot.py": "8f5b2bb4f6dbfc60d472ce8dd249161de64afe4e415c9f450f125114ef68ff58",
+  "broker.py": "d2d1792e1521edff9ef9f736be6506da02651f52bbc630eceb6aa3e658268b59",
+  "core.py": "49f66e3c16fe499952ac908feb585ff985ad0815a4d829f81780304d6e71ded0",
+  "panel.html": "a5f47f511858db876ddc311fd1588501df3ae00be342b616c334428e9ddbc04b",
+  "panel.py": "0e6bb54528691050e4b3e8e35f63eae5a7f4bb694c6361e0dd51f5e4d0dd83be",
+  "requirements.txt": "3d7ec16f365dc09cf21506a1adffaf55836e555b852e92f37828cc3b924de5b8",
+  "selftest.py": "24bf8a8e24360a432c9ec282a3cb7e045438f887024768bbc8c50cda884964e4",
+  "settings.example.ini": "00ad55399c737e97213ab1520d22bc6107e1407ed5179f96f7ff3921bf27e907",
+  "setup_flow.py": "28432f248f5b7be35dc4bc4b67d577dcc0623f37cc2bc4cff27f96feb07bfb0b",
+  "signal_parser.py": "02a24df07dad09c37ae5cc3efce126e27797c14d1ccc293dced95114043711bd",
+  "start.py": "7511284a1a17498fa04dae82c498088f11390b87f90425d2a61e39d26bfe7028"
+ }
+}
