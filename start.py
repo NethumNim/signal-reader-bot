@@ -7,6 +7,7 @@ the new one fails. settings.ini and the Telegram login can never be part of an u
 import configparser
 import hashlib
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -23,7 +24,7 @@ INCOMING, BACKUP, FLAG = HERE / "incoming", HERE / "backup", HERE / "stop.flag"
 READY = INCOMING / "READY.json"         # written last: {"build": 3, "version": "..", "files": {name: sha256}}
 BAD = HERE / "bad_builds.txt"           # builds that failed here, never tried again
 ALLOWED = {"bot.py", "broker.py", "core.py", "signal_parser.py", "selftest.py", "start.py",
-           "requirements.txt", "settings.example.ini", "README.txt", "BUILD", "panel.py", "panel.html", "setup_flow.py",
+           "requirements.txt", "settings.example.ini", "README.txt", "BUILD", "panel.py", "panel.html", "setup_flow.py", "robot.ico",
            "dragora-logo.png"}
 EVERY = 600                             # look on GitHub every 10 minutes
 TRIAL = 45                              # seconds a new version must stay up
@@ -76,6 +77,25 @@ def watch_github():
 def mark_bad(build):
     with BAD.open("a") as f:
         f.write(f"{build}\n")
+
+
+def desktop_icon():
+    """Puts the robot on the desktop once. If the person deletes it, it stays deleted."""
+    done = HERE / "icon_made.txt"
+    if os.name != "nt" or done.exists():
+        return
+    script = ("$s=(New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path "
+              "([Environment]::GetFolderPath('Desktop')) 'Dragora Signal Reader Bot.lnk'));"
+              "$s.TargetPath=Join-Path $env:BOT_HOME 'START HERE.bat';$s.WorkingDirectory=$env:BOT_HOME;"
+              "$s.IconLocation=Join-Path $env:BOT_HOME 'robot.ico';$s.WindowStyle=7;$s.Save()")
+    try:
+        r = subprocess.run(["powershell", "-NoProfile", "-Command", script], timeout=60,
+                           env={**os.environ, "BOT_HOME": str(HERE)})
+        if r.returncode == 0:
+            done.touch()
+            say("The robot is now on your desktop. Double-click it next time.")
+    except (OSError, subprocess.SubprocessError):
+        pass
 
 
 def check():
@@ -135,6 +155,7 @@ def main():
         panel.open_window()
         return
     panel.open_window()
+    threading.Thread(target=desktop_icon, daemon=True).start()
     threading.Thread(target=watch_github, daemon=True).start()
     trial_until, build = 0, None
     while True:

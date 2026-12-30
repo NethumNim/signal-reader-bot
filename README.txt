@@ -1,7 +1,7 @@
 DRAGORA SIGNAL READER BOT
 
 HOW TO START
-Double-click START HERE. The robot in the purple window shows you every step.
+Double-click START HERE. After the first time, use the robot icon on your desktop. The robot in the purple window shows you every step.
 Keep the small black window open while the robot works.
 
 YOU NEED
