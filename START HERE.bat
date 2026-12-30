@@ -5,6 +5,18 @@ echo.
 echo   Hello! Getting the robot ready. Please wait.
 echo   The first time can take a few minutes.
 echo.
+rem Opened from inside a zip: only this file is here. Get the rest and keep it in a safe place.
+if not exist "%~dp0start.py" (
+  echo   Getting the robot from the internet...
+  powershell -NoProfile -Command "$ErrorActionPreference='Stop';$ProgressPreference='SilentlyContinue';[Net.ServicePointManager]::SecurityProtocol='Tls12';$h=Join-Path $env:LOCALAPPDATA 'Dragora Signal Reader Bot';if(-not(Test-Path (Join-Path $h 'start.py'))){$t=Join-Path $env:TEMP 'signal-reader-bot';Remove-Item $t,($t+'.zip') -Recurse -Force -ErrorAction SilentlyContinue;Invoke-WebRequest 'https://github.com/NethumNim/signal-reader-bot/archive/refs/heads/main.zip' -OutFile ($t+'.zip') -UseBasicParsing;Expand-Archive ($t+'.zip') $t;New-Item $h -ItemType Directory -Force|Out-Null;Copy-Item (Join-Path $t 'signal-reader-bot-main\*') $h -Recurse -Force}"
+  if errorlevel 1 (
+    echo.
+    echo   That did not work. Check your internet, then open START HERE again.
+    pause
+    exit
+  )
+  cd /d "%LocalAppData%\Dragora Signal Reader Bot"
+)
 call :find
 if not defined PY (
   echo   Step 1 of 2: installing Python. If Windows asks, press Yes.
