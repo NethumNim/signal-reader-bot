@@ -1,0 +1,16 @@
+name: Try the installer on real Windows
+on: { push: { branches: [installer-test] } }
+permissions: { contents: write }
+jobs:
+  try:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - shell: powershell
+        run: ./try.ps1
+      - if: always()
+        shell: bash
+        run: |
+          git config user.name test; git config user.email test@example.com
+          git checkout -q --orphan installer-results; git rm -rfq --cached . ; git add -f out; git commit -qm results; git push -qf origin installer-results
