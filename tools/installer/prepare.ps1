@@ -3,8 +3,9 @@ param([string]$New, [switch]$StopOnly)
 $ErrorActionPreference = 'SilentlyContinue'
 $folders = @($New)
 if (-not $StopOnly) {
-  $link = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Dragora Signal Reader Bot.lnk'
-  if (Test-Path $link) {
+  $desk = [Environment]::GetFolderPath('Desktop')
+  $link = 'Signal Reader Bot by Dragora.lnk', 'Dragora Signal Reader Bot.lnk' | ForEach-Object { Join-Path $desk $_ } | Where-Object { Test-Path $_ } | Select-Object -First 1
+  if ($link) {
     $old = (New-Object -ComObject WScript.Shell).CreateShortcut($link).WorkingDirectory
     if ($old -and $old.TrimEnd('\') -ne $New.TrimEnd('\') -and (Test-Path (Join-Path $old 'start.py')) -and (Test-Path (Join-Path $old 'signal_parser.py'))) { $folders += $old }
   }

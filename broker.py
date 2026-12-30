@@ -9,6 +9,10 @@ class Refused(Exception):
     pass
 
 
+class Unsure(Refused):
+    """MT5 gave no clear answer: the order may or may not be there."""
+
+
 class Broker:
     def __init__(self, mt5, cfg):
         self.mt5, self.cfg = mt5, cfg
@@ -17,6 +21,10 @@ class Broker:
         if self.mt5.terminal_info() is None and not self.mt5.initialize():
             raise Refused(f"cannot connect to MT5 {self.mt5.last_error()}. Is it open and logged in?")
         self.check_account()
+        try:
+            self.symbol("GOLD")                 # price already there when the first signal comes
+        except Refused:
+            pass
 
     def check_account(self):
         """Run before every order: the account in MT5 may have been switched."""
@@ -147,6 +155,11 @@ class Broker:
         m, c = self.mt5, self.cfg
         info = self.symbol(s.symbol)
         tick = m.symbol_info_tick(info.name)
+        for _ in range(20):                     # a symbol opened just now needs a moment
+            if tick and tick.ask and tick.bid:
+                break
+            time.sleep(0.1)
+            tick = m.symbol_info_tick(info.name)
         if not tick or not tick.ask or not tick.bid:
             raise Refused("no live price")
         buy, sign = s.side == "BUY", 1 if s.side == "BUY" else -1
@@ -201,19 +214,37 @@ class Broker:
             r = m.order_send({**req, "type_filling": fill})
             if r is None or r.retcode != m.TRADE_RETCODE_INVALID_FILL:
                 break
+        if r is None or r.retcode in (10012, 10031):       # time out, or connection lost
+            raise Unsure("MT5 did not answer. Look in MT5 if the trade is there")
         good = (m.TRADE_RETCODE_DONE, m.TRADE_RETCODE_PLACED, m.TRADE_RETCODE_DONE_PARTIAL)
-        if r is None or r.retcode not in good:
-            raise Refused(f"MT5 said no: {r.comment if r else m.last_error()} ({r.retcode if r else '-'})")
+        if r.retcode not in good:
+            raise Refused(f"MT5 said no: {r.comment} ({r.retcode})")
         return r
+
+    def already_there(self, msg_id, server_time):
+        """Another computer with the same MT5 account may have traded this message a moment ago."""
+        start = f"s{msg_id}t"
+        pos, orders = self.ours()
+        return (any(p.comment.startswith(start) and p.time > server_time - 900 for p in pos)
+                or any(o.comment.startswith(start) and o.time_setup > server_time - 900 for o in orders)
+                or any(d.comment.startswith(start) and d.time > server_time - 900 for d in self.deals(1)))
+
+    def find(self, comment):
+        """After an unclear answer: the ticket if the order did arrive."""
+        time.sleep(2)
+        pos, orders = self.ours()
+        return next((x.ticket for x in pos + orders if x.comment == comment), None)
 
     def trade(self, s, msg_id, on_ticket):
         """on_ticket(ticket, tp number) is called as each order is accepted."""
         m = self.mt5
         self.check_account()
         info, otype, price, tps, risk, tick = self.plan(s)
+        if self.already_there(msg_id, tick.time):
+            raise Refused("already traded on this account, maybe by the bot on another computer")
         self.check_limits(risk, tick)
         market = otype in (m.ORDER_TYPE_BUY, m.ORDER_TYPE_SELL)
-        done, errors = 0, []
+        done, errors, unsure = 0, [], False
         for n, tp in enumerate(tps, 1):
             req = dict(symbol=info.name, volume=self.cfg.lot, type=otype,
                        price=round(price, info.digits), sl=round(s.sl, info.digits),
@@ -227,10 +258,21 @@ class Broker:
                 r = self.send(req)
                 on_ticket(r.order, n)
                 done += 1
+            except Unsure as e:
+                try:
+                    ticket = self.find(req["comment"])
+                except Refused:
+                    ticket = None
+                if ticket:
+                    on_ticket(ticket, n)
+                    done += 1
+                else:
+                    unsure = True
+                    errors.append(f"TP{n}: {e}")
             except Refused as e:
                 errors.append(f"TP{n}: {e}")
         if not done:
-            raise Refused("; ".join(errors))
+            raise (Unsure if unsure else Refused)("; ".join(errors))
         text = (f"{'OPENED' if market else 'WAITING at ' + format(price, '.' + str(info.digits) + 'f')}: "
                 f"{s.side} {info.name}, {done} x {self.cfg.lot} lot, SL {s.sl}, "
                 f"TP {' and '.join(map(str, tps))}, about ${risk:.2f} at risk")

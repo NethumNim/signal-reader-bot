@@ -8,7 +8,8 @@ SilentUnInstall silent
 !include WordFunc.nsh
 !insertmacro un.GetParameters
 !insertmacro un.WordFind
-!define APP "Dragora Signal Reader Bot"
+!define APP "Signal Reader Bot by Dragora"
+!define FOLDER "Dragora Signal Reader Bot"
 Name "${APP}"
 OutFile "Signal Reader Bot Setup.exe"
 RequestExecutionLevel user
@@ -52,11 +53,13 @@ Section Uninstall
 go:
   InitPluginsDir
   File "/oname=$PLUGINSDIR\prepare.ps1" prepare.ps1
-  nsExec::Exec 'powershell -NoProfile -ExecutionPolicy Bypass -File "$PLUGINSDIR\prepare.ps1" -New "$LOCALAPPDATA\${APP}" -StopOnly'
+  nsExec::Exec 'powershell -NoProfile -ExecutionPolicy Bypass -File "$PLUGINSDIR\prepare.ps1" -New "$LOCALAPPDATA\${FOLDER}" -StopOnly'
   Pop $0
   Delete "$DESKTOP\${APP}.lnk"
+  Delete "$DESKTOP\${FOLDER}.lnk"
   Delete "$SMPROGRAMS\${APP}.lnk"
+  Delete "$SMPROGRAMS\${FOLDER}.lnk"
   DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\DragoraSignalReaderBot"
   SetOutPath "$TEMP"
-  RMDir /r "$LOCALAPPDATA\${APP}"
+  RMDir /r "$LOCALAPPDATA\${FOLDER}"
 SectionEnd

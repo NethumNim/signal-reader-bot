@@ -19,6 +19,7 @@ from pathlib import Path
 
 import panel
 import setup_flow
+from account import ACCOUNT, EVERY as LOGIN_EVERY
 
 HERE = Path(__file__).resolve().parent
 INCOMING, BACKUP, FLAG = HERE / "incoming", HERE / "backup", HERE / "stop.flag"
@@ -26,7 +27,7 @@ READY = INCOMING / "READY.json"         # written last: {"build": 3, "version": 
 BAD = HERE / "bad_builds.txt"           # builds that failed here, never tried again
 ALLOWED = {"bot.py", "broker.py", "core.py", "signal_parser.py", "selftest.py", "start.py",
            "requirements.txt", "settings.example.ini", "README.txt", "BUILD", "panel.py", "panel.html", "setup_flow.py",
-           "dragora-logo.png"}
+           "account.py", "dragora-logo.png"}
 NEW = re.compile(r"[A-Za-z0-9_-]+\.(py|html|png|ico)")      # new parts a later version may add
 EVERY = 20                              # look on GitHub every 20 seconds
 SEEN = {"commit": ""}
@@ -99,6 +100,26 @@ def watch_github():
         panel.NOTE["checks"] += 1
         panel.CHECK.wait(EVERY)
         panel.CHECK.clear()
+
+
+def watch_login():
+    """Once a minute: is this login still allowed, and is no other bot trading the same MT5 account?"""
+    while True:
+        ACCOUNT.changed.wait(LOGIN_EVERY)
+        ACCOUNT.changed.clear()
+        try:
+            if not ACCOUNT.d.get("token"):
+                continue
+            r = ACCOUNT.check(panel.mt5_number() if panel.trading_on() else None)
+            if r == "conflict" and panel.trading_on():
+                panel.STOPPED["text"] = panel.SAME_ACCOUNT
+                say("Trading paused: another bot uses this MT5 account.")
+                panel.set_trading(False)
+            elif r == "out":
+                say("Logged out: " + (ACCOUNT.reason or "login needed"))
+                panel.RESTART.set()
+        except Exception as e:                  # a problem here must never stop the bot
+            say(f"Login not checked: {e!r}")
 
 
 def mark_bad(build):
@@ -188,9 +209,32 @@ def open_log():
     sys.stdout = sys.stderr = log.open("a", encoding="utf-8", buffering=1)
 
 
+def update_while_waiting(server):
+    """At the login or the first setup page nothing is running, so a new version goes in at once."""
+    if not READY.exists():
+        return False
+    try:
+        info = check()
+    except Exception as e:
+        say(f"Update refused: {e}")
+        try:
+            mark_bad(json.loads(READY.read_text(encoding="utf-8"))["build"])
+        except (OSError, ValueError, KeyError):
+            pass
+        shutil.rmtree(INCOMING, ignore_errors=True)
+        return False
+    install(info)
+    shutil.rmtree(INCOMING, ignore_errors=True)
+    say(f"Updated to version {info.get('build', '')}")
+    server.shutdown()
+    server.server_close()
+    start_again()
+    return True
+
+
 def main():
     again = os.environ.pop("BOT_AGAIN", "")         # restarted by an update: the window is open already
-    for n in range(20 if again else 1):
+    for n in range(120 if again else 1):
         try:
             server = panel.serve()
             break
@@ -204,17 +248,24 @@ def main():
         panel.open_window()
     threading.Thread(target=setup_flow.desktop_icon, args=(True,), daemon=True).start()
     threading.Thread(target=watch_github, daemon=True).start()
+    threading.Thread(target=watch_login, daemon=True).start()
     trial_until, build, renew = 0, None, False
     while True:
+        if not ACCOUNT.ok:
+            say("Log in in the window.")
+            while not ACCOUNT.ok:
+                if panel.QUIT.wait(0.3) or update_while_waiting(server):
+                    return
         if not setup_flow.ready():
-            say("Follow the steps in the purple window.")
+            say("Follow the steps in the window.")
             setup_flow.SETUP.begin()
             while setup_flow.SETUP.active:
-                if panel.QUIT.wait(0.5):
+                if panel.QUIT.wait(0.5) or (setup_flow.SETUP.stage == "key" and update_while_waiting(server)):
                     return
         panel.RESTART.clear()
         FLAG.unlink(missing_ok=True)
         p = subprocess.Popen([sys.executable, "-u", "bot.py", "run"], cwd=HERE, stdin=subprocess.DEVNULL,
+                             creationflags=getattr(subprocess, "ABOVE_NORMAL_PRIORITY_CLASS", 0),     # trades first
                              stdout=sys.stdout, stderr=sys.stderr)
         info, restart = None, False
         while p.poll() is None:
@@ -270,7 +321,7 @@ def main():
             mark_bad(build)
             renew = False
             trial_until = 0
-        elif p.returncode == 0:
+        elif p.returncode == 0 and FLAG.exists():
             return
         elif p.returncode == 2:             # something to fix, the window says what
             for _ in range(10):

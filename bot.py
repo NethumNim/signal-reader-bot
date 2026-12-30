@@ -4,15 +4,19 @@ import ctypes
 import json
 import sys
 import time
-from datetime import datetime, timezone
+from datetime import datetime
 from types import SimpleNamespace
 
 import MetaTrader5 as mt5
 from telethon import TelegramClient, events
+from telethon.errors import AuthKeyError, ChannelInvalidError, ChannelPrivateError, UnauthorizedError
 
 from broker import Broker, Refused
 from core import HERE, Handler, load_config
-from setup_flow import LOGIN, desktop_icon, forget_channel, read_login
+from setup_flow import LOGIN, forget_channel, read_login
+
+LOGGED_OUT = (UnauthorizedError, AuthKeyError)      # for example when this login was removed on the phone
+NO_NET = (OSError, EOFError, BufferError, asyncio.TimeoutError)
 
 
 
@@ -20,63 +24,83 @@ def client():
     d = read_login()
     if "chat" not in d:
         raise Refused("the setup is not finished")
-    return TelegramClient(str(HERE / "telegram"), int(d["api_id"]), d["api_hash"]), int(d["chat"])
+    return TelegramClient(str(HERE / "telegram"), int(d["api_id"]), d["api_hash"],
+                          connection_retries=None), int(d["chat"])      # None = keep trying
 
 
 async def run():
-    desktop_icon()
     cfg = load_config()
     broker = Broker(mt5, cfg)
-    if cfg.place_trades:
+
+    def open_mt5():
+        if not cfg.place_trades:        # watching: only to show the money, so problems do not matter
+            try:
+                broker.connect()
+                return True
+            except Exception:
+                return False
         broker.connect()
         a = mt5.account_info()
         kind = "DEMO" if a.trade_mode == mt5.ACCOUNT_TRADE_MODE_DEMO else "*** REAL MONEY ***"
         print(f"MT5 account {a.login}: {kind}, balance ${a.balance:.2f}")
-    else:
+        return True
+    if not cfg.place_trades:
         print("WATCH ONLY: signals are read, no trades are placed.")
+    ready = asyncio.create_task(asyncio.to_thread(open_mt5))        # at the same time as Telegram
     h = Handler(broker, cfg)
     c, chat = client()
-    await c.connect()
-    if not await c.is_user_authorized():
-        LOGIN.unlink(missing_ok=True)       # the window will ask again
-        raise Refused("Telegram login is needed again")
-    if chat not in [d.id async for d in c.iter_dialogs()]:
-        forget_channel()
-        raise Refused("the signal channel was not found, pick it again")
-    ctypes.windll.kernel32.SetThreadExecutionState(0x80000001)   # keep Windows awake
+    net = {"ok": None}                          # None = still starting, False = no internet
+    clock = {"off": 0.0}                        # seconds this computer's clock is wrong
 
-    async def on_message(e, edited=False):
-        age = (datetime.now(timezone.utc) - e.message.date).total_seconds()
+    def age_of(m):
+        return time.time() + clock["off"] - m.date.timestamp()
+
+    async def on_message(e, edited=False, quiet=False):
+        if not edited and not h.new(e.message.id):
+            return None
+        age, began = age_of(e.message), time.perf_counter()
         try:
             note = h.handle(e.message.id, e.message.message or "", age, e.message.reply_to_msg_id, edited)
         except Exception as x:      # never let one message stop the bot
             note = f"ERROR, check MT5 yourself: {x!r}"
         if note:
-            print(datetime.now().strftime("%d %b %H:%M:%S"), note, flush=True)
-            try:
-                await c.send_message("me", "Dragora Signal Reader Bot: " + note)
-            except Exception as x:
-                print("Could not send you a Telegram note:", x)
+            took = f"({max(0, age):.0f} s after the message, handled in {time.perf_counter() - began:.2f} s)"
+            print(datetime.now().strftime("%d %b %H:%M:%S"), note, took, flush=True)
+            if not (quiet and "too old" in note):
+                await tell(note)
+        return note
+
+    async def tell(note):
+        try:
+            await asyncio.wait_for(c.send_message("me", "Signal Reader Bot by Dragora: " + note), 20)
+        except Exception as x:
+            print("Could not send you a Telegram note:", x)
 
     async def on_edit(e):
         await on_message(e, True)
 
-    c.add_event_handler(on_message, events.NewMessage(chats=chat))
-    c.add_event_handler(on_edit, events.MessageEdited(chats=chat))
-    # Signals posted in the last seconds, while the bot was restarting
-    recent = [x async for x in c.iter_messages(chat, limit=10)]
-    for x in reversed(recent):
-        if (datetime.now(timezone.utc) - x.date).total_seconds() <= cfg.max_age_seconds:
-            await on_message(SimpleNamespace(message=x))
-    v = "version " + (HERE / "BUILD").read_text().strip()
-    print(f"Running ({v}). Keep this window and MT5 open. Press Ctrl+C to stop.", flush=True)
-
+    async def catch_up(limit):
+        """Reads the newest messages again, so nothing is lost while the internet was away.
+        Old signals are only reported, never traded late."""
+        first = h.first_time()
+        recent = [x async for x in c.iter_messages(chat, limit=limit)]
+        late = 0
+        for x in reversed(recent):
+            age = age_of(x)
+            if age > (cfg.max_age_seconds if first else 86400):
+                h.new(x.id)                     # before the bot was here, or more than a day ago
+                continue
+            note = await on_message(SimpleNamespace(message=x), quiet=True)
+            late += bool(note and "too old" in note)
+        if late:
+            await tell(f"{late} signal{'s' * (late > 1)} came while the bot was off or without internet. "
+                       "Not traded, because it is too late.")
     history = {"next": 0, "today": None}
 
     def save_history(login, mode, today):       # the profit chart; kept so it also shows while paused
         if time.time() < history["next"] and today == history["today"]:
             return
-        history.update(next=time.time() + 60, today=today)
+        history.update(next=time.time() + 600, today=today)
         data = dict(login=login, mode=mode, today=time.strftime("%Y-%m-%d", time.gmtime(time.time() + 7200)),
                     days=broker.by_day())
         (HERE / "history.json").write_text(json.dumps(data), encoding="utf-8")
@@ -90,23 +114,123 @@ async def run():
                 save_history(s["login"], s["mode"], s["today"])
             except Refused as e:
                 s.update(mode="PROBLEM", error=str(e))
+        elif ready.result():
+            try:
+                s.update({**broker.overview(), "mode": "WATCH"})
+            except Exception:                   # MT5 was closed; the bot is only watching
+                pass
+        if net["ok"] is None:
+            s["joining"] = True                 # the money is shown already, Telegram is next
+        if net["ok"] is False:
+            s.update(mode="PROBLEM", error="no internet")
         (HERE / "status.json").write_text(json.dumps(s), encoding="utf-8")
 
     async def wait_for_update():
-        n = 0
+        began, due, last = time.time(), 0, None
         while not (HERE / "stop.flag").exists():
-            if n % 3 == 0:
+            if net["ok"] is None and time.time() - began > 20:
+                net["ok"] = False               # still no answer from Telegram
+            state = ready.done() and not ready.cancelled() and not ready.exception(), net["ok"]
+            if state[0] and (time.time() >= due or state != last):
+                due, last = time.time() + 3, state
                 try:
                     status()
                 except Exception as e:       # the window must never stop the bot
                     print("Window not refreshed:", e)
-            n += 1
-            await asyncio.sleep(1)
+            await asyncio.sleep(0.2 if net["ok"] is None else 1)
         await c.disconnect()
 
-    task = asyncio.create_task(wait_for_update())
+    async def keep_reading():       # also notices within a minute that the internet is gone
+        while True:
+            await asyncio.sleep(10)     # Telegram can be slow to announce a message, so look ourselves too
+            try:
+                await asyncio.wait_for(catch_up(10 if net["ok"] else 100), 25)
+                net["ok"] = True
+            except LOGGED_OUT:
+                net["logged_out"] = True
+                return await c.disconnect()
+            except NO_NET as e:
+                if net["ok"]:
+                    print("No internet:", repr(e), flush=True)
+                net["ok"] = False
+            except Exception as e:
+                print("Could not read the channel again:", repr(e), flush=True)
+
+    async def set_clock():
+        """A wrong clock on this computer must not make new signals look old."""
+        try:
+            from telethon.tl.functions.updates import GetStateRequest
+            off = (await c(GetStateRequest())).date.timestamp() - time.time()
+            clock["off"] = off if abs(off) > 5 else 0.0
+        except OSError:
+            raise
+        except Exception as e:
+            print("Clock not checked:", repr(e))
+
+    async def open_channel():
+        await c.connect()
+        if not await c.is_user_authorized():
+            LOGIN.unlink(missing_ok=True)       # the window will ask again
+            raise Refused("Telegram login is needed again")
+        try:
+            await c.get_input_entity(chat)              # known since the setup: no need to read every chat again
+        except ValueError:
+            async for d in c.iter_dialogs():
+                if d.id == chat:
+                    break
+            else:
+                forget_channel()
+                raise Refused("the signal channel was not found, pick it again")
+        await set_clock()
+        await asyncio.shield(ready)
+        c.add_event_handler(on_message, events.NewMessage(chats=chat))
+        c.add_event_handler(on_edit, events.MessageEdited(chats=chat))
+        try:
+            await catch_up(100)
+        except (ChannelPrivateError, ChannelInvalidError):
+            forget_channel()
+            raise Refused("the signal channel was not found, pick it again")
+
+    h.use_channel(chat)
+    tasks = [asyncio.create_task(wait_for_update())]
+    while not (HERE / "stop.flag").exists():
+        if ready.done():
+            ready.result()                  # an MT5 problem is shown at once
+        try:
+            opening, until = asyncio.create_task(open_channel()), time.time() + 90
+            while not opening.done() and time.time() < until and not (HERE / "stop.flag").exists():
+                await asyncio.wait([opening], timeout=0.5)
+            if not opening.done():
+                opening.cancel()
+                raise asyncio.TimeoutError
+            opening.result()
+            break
+        except Refused:
+            raise
+        except LOGGED_OUT:
+            LOGIN.unlink(missing_ok=True)
+            raise Refused("Telegram login is needed again")
+        except Exception as e:          # no internet yet, or a Wi-Fi with a login page: wait here, do not give up
+            net["ok"] = False
+            c.remove_event_handler(on_message)
+            c.remove_event_handler(on_edit)
+            print("Cannot reach Telegram, trying again:", repr(e), flush=True)
+            await asyncio.sleep(5)
+    else:
+        return
+    net["ok"] = True
+    ctypes.windll.kernel32.SetThreadExecutionState(0x80000001)   # keep Windows awake
+    v = "version " + (HERE / "BUILD").read_text().strip()
+    print(f"Running ({v}). Keep this window and MT5 open. Press Ctrl+C to stop.", flush=True)
+    tasks.append(asyncio.create_task(keep_reading()))
     await c.run_until_disconnected()
-    task.cancel()
+    for t in tasks:
+        t.cancel()
+    if net.get("logged_out"):
+        LOGIN.unlink(missing_ok=True)
+        raise Refused("Telegram login is needed again")
+    if not (HERE / "stop.flag").exists():
+        raise ConnectionError("Telegram closed the connection")     # start.py starts the bot again
 
 
 def report():

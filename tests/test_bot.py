@@ -35,7 +35,7 @@ class M:
     TRADE_RETCODE_PLACED,TRADE_RETCODE_DONE,TRADE_RETCODE_DONE_PARTIAL,TRADE_RETCODE_INVALID_FILL=10008,10009,10010,10030
     TRADE_ACTION_DEAL,TRADE_ACTION_PENDING,TRADE_ACTION_SLTP,TRADE_ACTION_REMOVE=1,5,6,8
     ORDER_TIME_GTC,ORDER_TIME_SPECIFIED=0,2;POSITION_TYPE_BUY=0
-    def __init__(s): s.sent=[];s.pos=[];s.ords=[];s.dl=[];s.demo=0;s.bid,s.ask=4349.8,4350.0;s.fail=None
+    def __init__(s): s.sent=[];s.pos=[];s.ords=[];s.dl=[];s.demo=0;s.bid,s.ask=4349.8,4350.0;s.fail=None;s.mute=None
     def account_info(s): return N(trade_mode=s.demo,login=77,margin_mode=2,currency='USD',trade_allowed=True,trade_expert=True)
     def terminal_info(s): return N(connected=True,trade_allowed=True)
     def last_error(s): return 'e'
@@ -49,9 +49,11 @@ class M:
     def order_send(s,r):
         if r['type_filling']!=0 : return N(retcode=10030,comment='fill')
         if s.fail and r.get('comment','').endswith(s.fail): return N(retcode=10019,comment='no money')
-        s.sent.append(r); k=100+len(s.sent)
-        if r['action']==1 and 'position' not in r: s.pos.append(N(ticket=k,magic=MAGIC,comment=r['comment'],sl=r['sl'],tp=r['tp'],type=r['type'],volume=r['volume'],symbol='GOLD',price_open=r['price']))
-        if r['action']==5: s.ords.append(N(ticket=k,magic=MAGIC,comment=r['comment'],sl=r['sl'],type=r['type'],volume_current=r['volume'],symbol='GOLD',price_open=r['price']))
+        if s.mute=='lost': return None
+        s.sent.append(r); k=100+len(s.sent); T=time.time()+7200
+        if r['action']==1 and 'position' not in r: s.pos.append(N(ticket=k,magic=MAGIC,comment=r['comment'],sl=r['sl'],tp=r['tp'],type=r['type'],volume=r['volume'],symbol='GOLD',price_open=r['price'],time=T))
+        if r['action']==5: s.ords.append(N(ticket=k,magic=MAGIC,comment=r['comment'],sl=r['sl'],type=r['type'],volume_current=r['volume'],symbol='GOLD',price_open=r['price'],time_setup=T))
+        if s.mute=='late': return None
         return N(retcode=10009,order=k,comment='')
 SIG="GOLD BUY 4350-4348\nSL 4346\nTP1 4353\nTP2 4356\nTP3 4380"
 @pytest.fixture
@@ -74,9 +76,9 @@ def test_past(h):
     h.m.bid,h.m.ask=4354,4354.2; assert 'reached' in h.handle(1,SIG,2)
     h.m.bid,h.m.ask=4345,4345.2; assert 'passed' in h.handle(2,SIG,2)
 def test_daily(h):
-    h.handle(1,SIG,2); assert 'OPENED' in h.handle(2,SIG,2); assert 'signals open' in h.handle(3,SIG,2)
-    h.m.pos=[]; h.m.dl=[N(position_id=1,magic=MAGIC,profit=0,commission=0,swap=0,time=time.time()+7200),N(position_id=1,magic=0,profit=-15,commission=0,swap=0,time=time.time()+7200)]
-    assert 'daily limit' in h.handle(4,SIG,2)
+    h.handle(1,SIG,2); S=lambda x:SIG.replace('4353',x); assert 'OPENED' in h.handle(2,S('4353.5'),2); assert 'signals open' in h.handle(3,S('4354'),2)
+    h.m.pos=[]; h.m.dl=[N(position_id=1,magic=MAGIC,comment='s1t1',profit=0,commission=0,swap=0,time=time.time()+7200),N(position_id=1,magic=0,comment='',profit=-15,commission=0,swap=0,time=time.time()+7200)]
+    assert 'daily limit' in h.handle(4,S('4354'),2)
 def test_partial(h): h.m.fail='t2'; n=h.handle(1,SIG,2); assert '1 x' in n and 'PROBLEM' in n
 def test_manage(h):
     h.handle(1,SIG,2); assert 'not in profit' in h.handle(5,"move sl to be",2,1)
@@ -95,3 +97,42 @@ def test_by_day(h):
     mk=lambda i,p,when,m=0,e=1: N(position_id=i,magic=m,entry=e,comment='s1t1',profit=p,commission=0,swap=0,time=when)
     h.m.dl=[mk(1,0,t,MAGIC,0),mk(1,5,t+D),mk(2,0,t+D,MAGIC,0),mk(2,-3,t+D+9),mk(3,99,t)]
     d=h.broker.by_day(); assert [x[1:] for x in d]==[[0.0,0,0,0.0,0.0],[2.0,1,1,5.0,3.0]] and d[0][0]<d[1][0]
+
+def test_posted_twice(h):
+    h.handle(1,SIG,2); assert 'posted again' in h.handle(2,"\U0001F525 "+SIG+"\n\U0001F525\U0001F525",2) and len(h.m.sent)==2
+    h.db.execute("UPDATE traded SET time=time-50000"); assert 'OPENED' in h.handle(3,SIG,2)
+def test_refused_may_come_again(h):
+    h.m.bid,h.m.ask=4354,4354.2; assert 'reached' in h.handle(1,SIG,2)
+    h.m.bid,h.m.ask=4349.8,4350.0; assert 'OPENED' in h.handle(2,SIG,2)
+def test_two_computers(h,tmp_path):
+    h.handle(1,SIG,2); o=Handler(h.broker,h.cfg,tmp_path/'d2',tmp_path/'l2.csv')
+    assert 'another computer' in o.handle(1,SIG,2) and len(h.m.sent)==2
+def test_mt5_silent(h,monkeypatch):
+    monkeypatch.setattr('broker.time.sleep',lambda x:0)
+    h.m.mute='late'; assert '2 x' in h.handle(1,SIG,2); assert h.db.execute("SELECT COUNT(*) FROM tickets").fetchone()[0]==2
+    h.m.mute='lost'; o=SIG.replace('4353','4353.5'); assert 'did not answer' in h.handle(2,o,2)
+    h.m.mute=None; assert 'posted again' in h.handle(3,o,2) and len(h.m.sent)==2
+def test_other_channel(h):
+    h.use_channel(-1); h.handle(1,SIG,2); h.new(1); h.use_channel(-1); assert not h.new(1)
+    h.use_channel(-2); h.m.pos=[]; assert h.new(1) and 'OPENED' in h.handle(1,SIG.replace('4353','4353.5'),2)
+    assert h.handle(9,"close now",2,77) is None
+def test_strange_messages(h):
+    big="Hello \U0001F600 friends "*5000; T=time.time()
+    for i,x in enumerate((big,big+SIG,"\U0001F525"*3000,"SL "*4000,"BUY GOLD SL 1 "+"TP 9"*3000,"GOLD BUY "+"9"*5000+" SL "+"9"*400+" TP 1","","\u0665\u0666 GOLD BUY SL TP","<script>alert(1)</script>",None)): h.handle(100+i,x or "",2)
+    assert time.time()-T<5 and not [r for r in h.m.sent if r['sl']!=4346]
+def test_login(tmp_path,monkeypatch):
+    import account as A
+    monkeypatch.setattr(A,'FILE',tmp_path/'account.json'); a=A.Account(); assert not a.ok and a.check()=='out'
+    good=lambda action,**d:{'token':'t1','user':{'username':'u','name':'U','role':'user'},'conflict':d.get('mt5')==5}
+    monkeypatch.setattr(A,'ask',good); a.login('u','secret-pass'); assert a.ok and a.check(4)=='' and a.check(5)=='conflict'
+    assert 'secret-pass' not in (tmp_path/'account.json').read_text() and A.Account().ok
+    def down(*x,**k): raise A.NoServer()
+    monkeypatch.setattr(A,'ask',down); assert a.check()=='' and a.ok           # website down: the bot goes on
+    a.d['checked']-=4*86400; assert not a.ok and a.check()=='out' and 'three days' in a.reason
+    monkeypatch.setattr(A,'ask',good); a.login('u','p')
+    def no(why):
+        def f(*x,**k): raise A.Denied('no',why)
+        return f
+    monkeypatch.setattr(A,'ask',no('')); assert a.check()=='' and a.ok         # a strange answer never stops anyone
+    monkeypatch.setattr(A,'ask',no('paused')); assert a.check()=='out' and not a.ok
+    (tmp_path/'account.json').write_text('{broken'); assert not A.Account().ok

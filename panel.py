@@ -13,6 +13,7 @@ from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from account import ACCOUNT, ADMIN, Denied, NoServer
 from setup_flow import SETUP, Problem, forget_channel
 
 HERE = Path(__file__).resolve().parent
@@ -22,6 +23,8 @@ TOKEN = secrets.token_urlsafe(24)       # only our own page knows it
 RUN = secrets.token_hex(4)              # changes when the app restarts, so the window reloads itself
 RESTART = threading.Event()
 QUIT = threading.Event()
+STOPPED = {"text": ""}                  # why trading was paused by itself, shown in the window
+NO_SERVER = "Cannot reach dragora.lk to check your login. Check your internet and try again."
 CHECK = threading.Event()               # "Check for updates" was pressed
 SETTING = re.compile(r"^(place_trades\s*=\s*)(\w+)", re.M)
 
@@ -34,11 +37,53 @@ def settings_text():
 
 
 def set_trading(on):
-    if (SETTING.search(settings_text())[2].lower() in ("yes", "true", "on", "1")) == on:
+    if trading_on() == on:
         return                          # pressed twice: nothing to do, no second restart
     new = SETTING.sub(lambda m: m[1] + ("yes" if on else "no"), settings_text(), count=1)
     (HERE / "settings.ini").write_bytes(new.encode("utf-8"))
     RESTART.set()
+
+
+def trading_on():
+    return SETTING.search(settings_text())[2].lower() in ("yes", "true", "on", "1")
+
+
+def mt5_number():
+    """The MT5 account the bot sees now, or None."""
+    try:
+        s = json.loads((HERE / "status.json").read_text(encoding="utf-8"))
+        return s.get("login") if time.time() - s.get("time", 0) < 30 else None
+    except (OSError, ValueError):
+        return None
+
+
+SAME_ACCOUNT = "Another bot is trading this same XM account. Only one bot may use an account, so this one is paused."
+
+
+def account_action(action, d):
+    """Login, own password, and the admin's friends list. Returns the answer for the window."""
+    def t(k, n=200):
+        return str(d.get(k) or "")[:n]
+    try:
+        if action == "login":
+            ACCOUNT.login(t("username").strip(), t("password"), t("again"))
+            return {}
+        if action == "logout":
+            set_trading(False)
+            ACCOUNT.logout()
+            RESTART.set()
+            return {}
+        if action == "password":
+            ACCOUNT.password(t("old"), t("password"))
+            return {}
+        if action in ADMIN:
+            data = {"username": t("username").strip(), "name": t("name").strip(), "password": t("password"), "id": t("id"), "active": d.get("active") is True}
+            return ACCOUNT.call(action, **data)
+    except Denied as e:
+        return {"error": str(e), "why": e.why}
+    except NoServer:
+        return {"error": NO_SERVER}
+    return {"error": "Unknown button."}
 
 
 def state():
@@ -66,8 +111,9 @@ def state():
     version = HERE / "version.txt"
     s["news"] = version.read_text(encoding="utf-8") if version.exists() else ""
     s["setup"] = SETUP.state()
+    s["account"], s["stopped"] = ACCOUNT.state(), STOPPED["text"]
     text = settings_text()
-    s["on"] = SETTING.search(text)[2].lower() in ("yes", "true", "on", "1")
+    s["on"] = trading_on()
     s["real"] = not re.search(r"^real_account\s*=\s*0\s*$", text, re.M)
     s["logo"] = (HERE / "dragora-logo.png").exists()
     return s
@@ -81,6 +127,12 @@ class Page(BaseHTTPRequestHandler):
         if not self.ours() or not secrets.compare_digest(self.headers.get("X-Token", ""), TOKEN):
             return self.send_error(403)
         if self.path in ("/start", "/pause"):
+            if self.path == "/start":
+                if not ACCOUNT.ok:
+                    return self.reply({"error": "Log in first."})
+                if ACCOUNT.check(mt5_number()) == "conflict":
+                    return self.reply({"error": SAME_ACCOUNT})
+                STOPPED["text"] = ""
             set_trading(self.path == "/start")
             return self.reply({})
         if self.path == "/check":
@@ -95,6 +147,12 @@ class Page(BaseHTTPRequestHandler):
                 forget_channel()
                 RESTART.set()
             return self.reply({})
+        if self.path.startswith("/account/"):
+            try:
+                size = int(self.headers.get("Content-Length") or 0)
+                return self.reply(account_action(self.path[9:], json.loads(self.rfile.read(min(size, 4096)) or b"{}")))
+            except (ValueError, AttributeError):
+                return self.reply({"error": "Please check what you typed."})
         if not self.path.startswith("/setup/"):
             return self.send_error(404)
         try:

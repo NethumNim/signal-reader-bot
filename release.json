@@ -1,20 +1,21 @@
 {
- "build": 18,
- "version": "A clean, professional look|A real 3D robot that looks at your mouse|Home shows what is happening right now|Made today and lost today, side by side|What is new opens at once",
- "label": "1.18",
+ "build": 19,
+ "version": "New name: Signal Reader Bot by Dragora|You log in now, and the admin makes logins for friends|Setup is smooth and much faster|A signal posted twice is traded once|Goes on by itself after the internet drops|Fits small windows",
+ "label": "1.19",
  "files": {
-  "BUILD": "4ec9599fc203d176a301536c2e091a19bc852759b255bd6818810a42c5fed14a",
-  "README.txt": "ffa3ad44cdc092cb97abcd2b88eba840435a1f01683f7c580b6c0c818f044094",
-  "bot.py": "15ac05c700c1f1d9c1c3d3659a0361c1652941b0e8f1978ce8a658f9024fed8a",
-  "broker.py": "4144007bd2ae3723d1621aaadfc0a92b01a97338971180a78ba4125d3a6add28",
-  "core.py": "49f66e3c16fe499952ac908feb585ff985ad0815a4d829f81780304d6e71ded0",
-  "panel.html": "d5b5c5875668a4084104d9c608a7422ca4c10fa06a4714d7d689db62b12cdcac",
-  "panel.py": "f41fc3d97cef5cfb486909586df9766c09d95dcfb6ed4c9ed5937ab16581e523",
-  "requirements.txt": "3d7ec16f365dc09cf21506a1adffaf55836e555b852e92f37828cc3b924de5b8",
-  "selftest.py": "454bcef9a1aed2b1162d76ed3b12fb6a4a3c64381ec99426ce20096d73ce1968",
+  "BUILD": "9400f1b21cb527d7fa3d3eabba93557a18ebe7a2ca4e471cfe5e4c5b4ca7f767",
+  "README.txt": "44092b0cbdcd35698ad572d5c2cff5f431feec7fc3ffe649011cdb60d8d2c3a4",
+  "account.py": "8bbbfe8afb1a3d65f2578153fd68abac113f01cd655eb12ea7e585bb03bc72ae",
+  "bot.py": "2b408dd5f456481026a63bcbcb6d19ba352c64669ec944eaacf1d0abc8027cb0",
+  "broker.py": "29b3a24dce7615314366bc086d5ab0f521e42d29ae49541c97afb9710adbf504",
+  "core.py": "6948f6d4d9f163c22549dcde3925fa8243160544b45e28be68b8359cd29c84ae",
+  "panel.html": "7dc66b19b55471c87ae9e38ba2141a83b52bd2d0ebd45ead69d862f8030a5999",
+  "panel.py": "0b265b72526d67b993bccab9cdab46c25766fd6606cd7832a72bb763231d4beb",
+  "requirements.txt": "9dc9977e73ff9a0c1db015b2a4b34a09be7f29ac4bcc56f8e07dc648ddd540ca",
+  "selftest.py": "7c2408be46404080890ed0ab5573957ceb5c24b6692e6b4d842044459564f835",
   "settings.example.ini": "00ad55399c737e97213ab1520d22bc6107e1407ed5179f96f7ff3921bf27e907",
-  "setup_flow.py": "cb3b25e86be75e53207dd1187ca0616891f0b1cff1708502c0c30820f68e6ada",
+  "setup_flow.py": "0f85777b4a43588613b3987e3d459a174f305d6921dc5781da48da42425b86a2",
   "signal_parser.py": "02a24df07dad09c37ae5cc3efce126e27797c14d1ccc293dced95114043711bd",
-  "start.py": "016040b6db74d4e25f807d74b6ad1db96ee2c9eea4069f9887b4d30c77bc808d"
+  "start.py": "7097426ea54e27cca360200dd7567aff9a75aa0498d937c820c8d39ff964b9e5"
  }
 }

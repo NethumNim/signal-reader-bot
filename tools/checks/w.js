@@ -1,0 +1,20 @@
+const {chromium}=require('playwright');const O=process.argv[2];(async()=>{const b=await chromium.launch();const p=await b.newPage({viewport:{width:+process.argv[3],height:+process.argv[4]}});p.on('pageerror',e=>console.log('ERR',e.message));p.on('console',m=>m.type()==='error'&&console.log('CONSOLE',m.text()));
+const c=await p.context().newCDPSession(p);await c.send('Emulation.setCPUThrottlingRate',{rate:6});
+await p.addInitScript(()=>{window.L=[];const t0=performance.now();let last=0;(function f(){const n=performance.now(),x=document.querySelector('#wiz x-bot'),cv=x&&x.querySelector('canvas');let blank=null;if(cv){const d=cv.getContext('2d').getImageData(110,110,1,1).data;blank=d[3]===0}
+ const r=x?.getBoundingClientRect();window.L.push([Math.round(n),Math.round(n-last),blank,document.querySelector('.bubble b')?.textContent.slice(0,14),document.querySelector('#ck')?.innerText.split('\n')[0].slice(0,16),r?Math.round(r.top):null,document.querySelector('#nx')?.textContent]);last=n;requestAnimationFrame(f)})()});
+await p.goto('http://127.0.0.1:8765/');await p.waitForSelector('#nx');await p.waitForTimeout(2500);
+const rep=async n=>{const L=await p.evaluate(()=>{const l=window.L;window.L=[];return l});console.log(n.padEnd(9),'frames without robot',L.filter(x=>x[2]).length,'| longest freeze',Math.max(...L.slice(1).map(x=>x[1])),'ms | robot height',[...new Set(L.map(x=>x[5]))].join(),'| mixed page',L.filter(x=>x[4]&&((x[3].startsWith('First')&&x[4].startsWith('The button'))||(x[3].startsWith('Now')&&x[4].startsWith('The MT5')))).length)
+ const o=await p.evaluate(()=>[document.querySelector('#wiz').scrollHeight-innerHeight,document.querySelector('.work').getBoundingClientRect().bottom]);console.log('          extra scroll',o[0]);await p.screenshot({path:`${O}-${n}.png`})}
+await rep('hello');
+const next=async(n,f)=>{const ms=Date.now();await p.waitForSelector('#nx:not([disabled])',{timeout:20000});await p.evaluate(()=>window.L=[]);if(f)await f();await p.evaluate(()=>window.L=[]);const was=await p.textContent('.bubble b');await p.click('#nx');const t=Date.now();if(!n.startsWith('bad')&&n!=='keyempty'){await p.waitForFunction(w=>document.querySelector('.bubble b').textContent!==w,was,{timeout:20000,polling:20});console.log(n.padEnd(9),'shown after',Date.now()-t,'ms');if(n==='channel'){await p.waitForSelector('#pick button');console.log('          channels after',Date.now()-t,'ms')}}await p.waitForTimeout(1500);await rep(n)};
+await next('mt5');await next('algo');await next('key');
+await next('keyempty');console.log('   says:',await p.textContent('#oops'));
+await next('phone',async()=>{await p.fill('#api_id',' 1234567 ');await p.fill('#api_hash','0'.repeat(32))});
+await next('badphone',async()=>p.fill('#phone','🔥 12'));console.log('   says:',await p.textContent('#oops'));
+await next('code',async()=>p.fill('#phone','077 123 4567'));
+await p.click('#bk');await p.waitForTimeout(1500);console.log('   back ->',await p.textContent('.bubble b'),'| number kept:',await p.inputValue('#phone').catch(()=>'-'));await p.fill('#phone','0771234567');await p.click('#nx');await p.waitForTimeout(1500);
+await next('badcode',async()=>p.fill('#code','99999'));console.log('   says:',await p.textContent('#oops'));
+await next('password',async()=>p.fill('#code','12345'));
+await next('badpass',async()=>p.fill('#password',' '));console.log('   says:',await p.textContent('#oops'));
+await next('channel',async()=>p.fill('#password','pw'));
+await p.fill('#find','zzz');console.log('   search none:',await p.textContent('#pick'));await p.fill('#find','vip');await p.click('#pick button');await p.waitForTimeout(100);await p.click('#nx');const t9=Date.now();await p.waitForFunction(()=>document.querySelector('#wiz').hidden);console.log('channel picked -> home',Date.now()-t9,'ms');await p.waitForTimeout(400);console.log('finished, setup hidden',await p.evaluate(()=>document.querySelector('#wiz').hidden));await p.screenshot({path:`${O}-done.png`});await p.waitForTimeout(3500);console.log('tour',await p.textContent('#tt'));await b.close()})().catch(e=>{console.log('STOPPED',e.message.slice(0,600));process.exit()})

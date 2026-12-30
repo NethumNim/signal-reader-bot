@@ -13,8 +13,9 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent          # <temp>\\...\\ui
 BASE = HERE.parent
-APP = "Dragora Signal Reader Bot"
-HOME = Path(os.environ.get("LOCALAPPDATA", BASE)) / APP
+APP = "Signal Reader Bot by Dragora"
+FOLDER = "Dragora Signal Reader Bot"            # never changes, so updates and older copies are found
+HOME = Path(os.environ.get("LOCALAPPDATA", BASE)) / FOLDER
 TOKEN = secrets.token_urlsafe(24)
 QUIET = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 S = {"step": "welcome", "done": 0.0, "error": "", "seen": time.time()}
@@ -27,23 +28,24 @@ def run(*args, **env):
 
 def files():
     return [(p, p.relative_to(BASE / "app")) for p in (BASE / "app").rglob("*") if p.is_file()] + \
-           [(p, p.relative_to(BASE)) for p in (BASE / "runtime").rglob("*") if p.is_file() and "__pycache__" not in p.parts]
+           [(p, p.relative_to(BASE)) for p in (BASE / "runtime").rglob("*") if p.is_file()]
 
 
 def shortcuts():
     script = ("$ErrorActionPreference='Stop';$w=New-Object -ComObject WScript.Shell;"
               "foreach($d in 'Desktop','Programs'){$s=$w.CreateShortcut((Join-Path ([Environment]::GetFolderPath($d)) ($env:B_NAME+'.lnk')));"
               "$s.TargetPath=Join-Path $env:B_HOME 'runtime\\pythonw.exe';$s.Arguments='\"'+(Join-Path $env:B_HOME 'start.py')+'\"';"
-              "$s.WorkingDirectory=$env:B_HOME;$s.IconLocation=Join-Path $env:B_HOME 'robot.ico';$s.Save()}")
-    if run("powershell", "-NoProfile", "-Command", script, B_NAME=APP, B_HOME=str(HOME)):
+              "$s.WorkingDirectory=$env:B_HOME;$s.IconLocation=Join-Path $env:B_HOME 'robot3d.ico';$s.Save();"
+              "Remove-Item (Join-Path ([Environment]::GetFolderPath($d)) ($env:B_OLD+'.lnk')) -ErrorAction SilentlyContinue}")
+    if run("powershell", "-NoProfile", "-Command", script, B_NAME=APP, B_OLD=FOLDER, B_HOME=str(HOME)):
         raise OSError("the desktop icon could not be made")
-    (HOME / "icon_made_2.txt").touch()
+    (HOME / "icon_made_3.txt").touch()
 
 
 def register(version, size):
     import winreg
     with winreg.CreateKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Uninstall\DragoraSignalReaderBot") as k:
-        for name, value in dict(DisplayName=APP, DisplayIcon=str(HOME / "robot.ico"), DisplayVersion=version, Publisher="Dragora LK",
+        for name, value in dict(DisplayName=APP, DisplayIcon=str(HOME / "robot3d.ico"), DisplayVersion=version, Publisher="Dragora LK",
                                 URLInfoAbout="https://www.dragora.lk/tradebot", InstallLocation=str(HOME),
                                 UninstallString=f'"{HOME / "Uninstall.exe"}"', QuietUninstallString=f'"{HOME / "Uninstall.exe"}" /S').items():
             winreg.SetValueEx(k, name, 0, winreg.REG_SZ, value)

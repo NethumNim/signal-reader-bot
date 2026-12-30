@@ -2,14 +2,16 @@
 import configparser
 import csv
 import sqlite3
+import time
 from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
 
-from broker import Refused
+from broker import Refused, Unsure
 from signal_parser import Unclear, parse, parse_command
 
 HERE = Path(__file__).resolve().parent
+SAME_SIGNAL_HOURS = 12         # the same signal posted again within this time is not traded twice
 
 
 def load_config(path=HERE / "settings.ini"):
@@ -39,7 +41,30 @@ class Handler:
         self.db = sqlite3.connect(db)
         self.db.executescript("""
             CREATE TABLE IF NOT EXISTS done(msg INTEGER PRIMARY KEY);
-            CREATE TABLE IF NOT EXISTS tickets(msg INTEGER, ticket INTEGER, tp INTEGER);""")
+            CREATE TABLE IF NOT EXISTS tickets(msg INTEGER, ticket INTEGER, tp INTEGER);
+            CREATE TABLE IF NOT EXISTS traded(signal TEXT PRIMARY KEY, time REAL);
+            CREATE TABLE IF NOT EXISTS seen(msg INTEGER PRIMARY KEY);
+            CREATE TABLE IF NOT EXISTS channel(id INTEGER);""")
+
+    def use_channel(self, chat):
+        """Message numbers start again in every channel, so the memory of another channel must go."""
+        old = self.db.execute("SELECT id FROM channel").fetchone()
+        if old and old[0] != chat:
+            for t in ("done", "tickets", "seen"):
+                self.db.execute(f"DELETE FROM {t}")
+        self.db.execute("DELETE FROM channel")
+        self.db.execute("INSERT INTO channel VALUES(?)", (chat,))
+        self.db.commit()
+
+    def first_time(self):
+        return self.db.execute("SELECT 1 FROM seen").fetchone() is None
+
+    def new(self, msg_id):
+        """True only once for each message, so it does not matter how often it is offered."""
+        n = self.db.execute("INSERT OR IGNORE INTO seen VALUES(?)", (msg_id,)).rowcount
+        self.db.execute("DELETE FROM seen WHERE msg <= (SELECT MAX(msg) FROM seen) - 5000")
+        self.db.commit()
+        return n == 1
 
     def write(self, msg_id, text, result):
         new = not self.log.exists()
@@ -78,11 +103,23 @@ class Handler:
         what = f"{s.side} {s.symbol} entry {s.entry or 'now'} SL {s.sl} TP {s.tps[:self.cfg.use_take_profits]}"
         if not self.cfg.place_trades:
             return "READ OK (watch only, no trade): " + what
+        same = f"{s.side} {s.symbol} {s.sl} {s.tps[:self.cfg.use_take_profits]}"
+        if self.db.execute("SELECT 1 FROM traded WHERE signal=? AND time>?",
+                           (same, time.time() - SAME_SIGNAL_HOURS * 3600)).fetchone():
+            raise Refused("the same signal was posted again, it was already traded")
         # Saved BEFORE sending, so a crash can never send the same signal twice
         self.db.execute("INSERT INTO done VALUES(?)", (msg_id,))
+        self.db.execute("INSERT OR REPLACE INTO traded VALUES(?,?)", (same, time.time()))
         self.db.commit()
 
         def keep(ticket, n):
             self.db.execute("INSERT INTO tickets VALUES(?,?,?)", (msg_id, ticket, n))
             self.db.commit()
-        return self.broker.trade(s, msg_id, keep)
+        try:
+            return self.broker.trade(s, msg_id, keep)
+        except Unsure:
+            raise
+        except Refused:             # nothing was opened, so the same signal may come again
+            self.db.execute("DELETE FROM traded WHERE signal=?", (same,))
+            self.db.commit()
+            raise

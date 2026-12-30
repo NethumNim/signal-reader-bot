@@ -1,5 +1,5 @@
 @echo off
-title Dragora Signal Reader Bot
+title Signal Reader Bot by Dragora
 cd /d "%~dp0"
 echo.
 echo   Hello! Getting the robot ready. Please wait.

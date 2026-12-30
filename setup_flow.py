@@ -66,6 +66,7 @@ def friendly(e):
         "PhoneCodeExpiredError": "That code is too old. Go back and ask for a new one.",
         "PasswordHashInvalidError": "That password is not right. It is your Telegram two-step password.",
         "TimeoutError": "Telegram did not answer. Check your internet and try again.",
+        "IncompleteReadError": "Cannot reach Telegram. Does your Wi-Fi need a login page? Check it and try again.",
         "ConnectionError": "Cannot reach Telegram. Check your internet and try again.",
     }.get(name, f"That did not work ({name}). Please try again.")
 
@@ -83,18 +84,25 @@ def safe_home():
 
 def desktop_icon(again=False):
     """Puts the robot on the desktop. With again=True also when it was made before (every app start)."""
-    done = HERE / "icon_made_2.txt"
+    done = HERE / "icon_made_4.txt"
     if os.name != "nt" or (done.exists() and not again):
         return False
     script = ("$ErrorActionPreference='Stop';"
-              "$f=Join-Path ([Environment]::GetFolderPath('Desktop')) 'Dragora Signal Reader Bot.lnk';"
-              "$s=(New-Object -ComObject WScript.Shell).CreateShortcut($f);"
+              "$w=New-Object -ComObject WScript.Shell;"
+              "foreach($d in 'Desktop','Programs'){$p=[Environment]::GetFolderPath($d);"
+              "$f=Join-Path $p 'Signal Reader Bot by Dragora.lnk';$o=Join-Path $p 'Dragora Signal Reader Bot.lnk';"
+              "if($d -eq 'Programs' -and -not (Test-Path $o) -and -not (Test-Path $f)){continue};"   # Start menu: only if installed there
+              "$s=$w.CreateShortcut($f);"
               "$s.TargetPath=$env:BOT_EXE;$s.Arguments=$env:BOT_ARGS;$s.WorkingDirectory=$env:BOT_HOME;"
-              "$s.IconLocation=(Join-Path $env:BOT_HOME 'robot.ico');$s.Save();"
+              "$s.IconLocation=(Join-Path $env:BOT_HOME 'robot3d.ico');$s.Save();"
+              "Remove-Item $o -ErrorAction SilentlyContinue};"        # the name used until version 1.18
+              "$u='HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\DragoraSignalReaderBot';"
+              "if(Test-Path $u){Set-ItemProperty $u DisplayName 'Signal Reader Bot by Dragora'};"
+              "$f=Join-Path ([Environment]::GetFolderPath('Desktop')) 'Signal Reader Bot by Dragora.lnk';"
               "if(-not (Test-Path $f)){exit 1}")
     try:
         home = safe_home()
-        (home / "robot.ico").write_bytes(base64.b64decode(ICON))
+        (home / "robot3d.ico").write_bytes(base64.b64decode(ICON))
         quiet = Path(sys.executable).with_name("pythonw.exe")       # opens without a black window
         exe, args = (quiet, f'"{home / "start.py"}"') if quiet.exists() else (home / "START HERE.bat", "")
         r = subprocess.run(["powershell", "-NoProfile", "-Command", script], timeout=60,
@@ -113,7 +121,8 @@ def desktop_icon(again=False):
 class Setup:
     def __init__(self):
         self.active, self.stage, self.mt5 = False, "key", {}
-        self.client = self.keys = self.phone = self.hash = None
+        self.client = self.keys = self.phone = self.hash = self.warm = self.loader = None
+        self.found, self.all_found = [], False
         self.busy = threading.Lock()
         self.loop = asyncio.new_event_loop()
         threading.Thread(target=self.loop.run_forever, daemon=True).start()
@@ -121,12 +130,14 @@ class Setup:
     # ---- used by start.py
     def begin(self):
         self.stage, self.mt5 = "key", {}
+        threading.Thread(target=lambda: __import__("telethon"), daemon=True).start()     # ready before it is needed
         d = read_login()
         if d.get("api_id"):
             self.keys = (int(d["api_id"]), d["api_hash"])
             try:
                 if self.run(self.known()):
                     self.stage = "channel"
+                    self.loop.call_soon_threadsafe(self.load_channels)
             except Exception:
                 pass
         self.active = True
@@ -138,6 +149,11 @@ class Setup:
     def do(self, action, data):
         if not self.active or action not in ("keys", "phone", "code", "password", "channels", "choose", "back"):
             raise Problem("The setup is already finished.")
+        if action == "channels":                # only looks, so it never blocks the other buttons
+            try:
+                return self.run(self.channels(data))
+            except Exception as e:
+                raise Problem(friendly(e)) from None
         if not self.busy.acquire(blocking=False):
             raise Problem("One moment, still working on the last step.")
         try:
@@ -162,6 +178,17 @@ class Setup:
         self.client = TelegramClient(str(HERE / "telegram"), *self.keys)
         await self.client.connect()
 
+    async def connect_early(self):
+        """While the person still types the phone number: connect, and move to the nearest Telegram center."""
+        await self.connect()
+        try:
+            from telethon.tl.functions.help import GetNearestDcRequest
+            near = (await self.client(GetNearestDcRequest())).nearest_dc
+            if near != self.client.session.dc_id:
+                await self.client._switch_dc(near)
+        except Exception:
+            pass                                # only a head start, Telegram moves us later if needed
+
     async def known(self):
         await self.connect()
         return await self.client.is_user_authorized()
@@ -177,10 +204,16 @@ class Setup:
             raise Problem("The second key (api_hash) has 32 letters and numbers. Copy all of it.")
         self.keys = (int(a), h)
         self.stage = "phone"
+        if self.warm:
+            self.warm.cancel()
+        self.warm = asyncio.ensure_future(self.connect_early())
 
     async def set_phone(self, d):
         self.phone = phone_number(str(d.get("phone", "")))
-        await self.connect()
+        if self.warm:
+            await asyncio.wait([self.warm], timeout=20)
+        if not self.client or not self.client.is_connected():
+            await self.connect()
         self.hash = (await self.client.send_code_request(self.phone)).phone_code_hash
         self.stage = "code"
 
@@ -201,15 +234,34 @@ class Setup:
     def signed_in(self):
         save_login(dict(api_id=self.keys[0], api_hash=self.keys[1]))
         self.stage = "channel"
+        self.load_channels()
+
+    def load_channels(self):
+        self.found, self.all_found = [], False
+        self.loader = asyncio.ensure_future(self.read_channels())
+
+    async def read_channels(self):
+        async for x in self.client.iter_dialogs():
+            if x.is_channel or x.is_group:
+                self.found.append({"id": str(x.id), "name": x.name or "No name"})
+        self.all_found = True
 
     async def channels(self, d):
-        return {"list": [{"id": str(x.id), "name": x.name or "No name"}
-                         async for x in self.client.iter_dialogs() if x.is_channel or x.is_group]}
+        """The channels found so far. The window asks again while there are more."""
+        if self.loader is None or (self.loader.done() and not self.all_found and d.get("again")):
+            self.load_channels()
+        while not self.found and not self.loader.done():
+            await asyncio.sleep(0.05)
+        if self.loader.done() and not self.loader.cancelled() and self.loader.exception() and not self.found:
+            e, self.loader = self.loader.exception(), None
+            raise e
+        return {"list": self.found, "more": not self.loader.done()}
 
     async def choose(self, d):
-        chat = int(d.get("id", 0))
-        if chat not in [x.id async for x in self.client.iter_dialogs() if x.is_channel or x.is_group]:
+        chat = int(d.get("id") or 0)
+        if str(chat) not in [x["id"] for x in self.found]:
             raise Problem("Pick a channel from the list.")
+        self.loader.cancel()
         await self.client.disconnect()
         self.client = None
         save_login(dict(api_id=self.keys[0], api_hash=self.keys[1], chat=chat))
@@ -228,7 +280,7 @@ class Setup:
             self.mt5 = dict(open=bool(t), login=bool(a and a.login and t.connected),
                             demo=bool(a and a.trade_mode == m.ACCOUNT_TRADE_MODE_DEMO),
                             algo=bool(t and t.trade_allowed), balance=a.balance if a else None)
-            time.sleep(2)
+            time.sleep(1)
         m.shutdown()
 
 
