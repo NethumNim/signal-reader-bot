@@ -1,8 +1,8 @@
 {
- "build": 8,
- "version": "Desktop button",
+ "build": 9,
+ "version": "Updates arrive in seconds",
  "files": {
-  "BUILD": "2c624232cdd221771294dfbb310aca000a0df6ac8b66b696d90ef06fdefb64a3",
+  "BUILD": "19581e27de7ced00ff1ce50b2047e7a567c76b1cbaebabe5ef03f7c3017bb5b7",
   "README.txt": "5f81b50c27a8b6e1f1f63c15b470f9e57e18c8a96c995a0e4a8c516b19b2a07b",
   "bot.py": "50f090da700b6425150056956ec355d1dfc769303bc06069286a511680e38981",
   "broker.py": "d2d1792e1521edff9ef9f736be6506da02651f52bbc630eceb6aa3e658268b59",
@@ -14,6 +14,6 @@
   "settings.example.ini": "00ad55399c737e97213ab1520d22bc6107e1407ed5179f96f7ff3921bf27e907",
   "setup_flow.py": "6482bef3aba5c834cd70c2e2b2bb77b0f45adbbc3ea1d429a8ca6c3fd16bcee5",
   "signal_parser.py": "02a24df07dad09c37ae5cc3efce126e27797c14d1ccc293dced95114043711bd",
-  "start.py": "835a882db24fab06d5a5ef32ea1612bab0b2a84f34095e335db37978d16fdd3b"
+  "start.py": "cf341a55a35f52927ee0b48b3e38db7bae866f0080485ac65a72410053d1a021"
  }
 }

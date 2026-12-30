@@ -27,7 +27,8 @@ ALLOWED = {"bot.py", "broker.py", "core.py", "signal_parser.py", "selftest.py", 
            "requirements.txt", "settings.example.ini", "README.txt", "BUILD", "panel.py", "panel.html", "setup_flow.py",
            "dragora-logo.png"}
 NEW = re.compile(r"[A-Za-z0-9_-]+\.(py|html|png|ico)")      # new parts a later version may add
-EVERY = 600                             # look on GitHub every 10 minutes
+EVERY = 20                              # look on GitHub every 20 seconds
+SEEN = {"commit": ""}
 TRIAL = 45                              # seconds a new version must stay up
 
 
@@ -47,13 +48,26 @@ def download():
     if not repo or READY.exists():
         return False
 
-    def get(name):
-        with urllib.request.urlopen(f"https://raw.githubusercontent.com/{repo}/main/{name}", timeout=30) as r:
+    def fetch(url):
+        with urllib.request.urlopen(url, timeout=30) as r:
             return r.read(5_000_000)
+    # A tiny question: what is the newest commit? Files are then read from that exact commit,
+    # so nothing is old or mixed.
+    refs = fetch(f"https://github.com/{repo}.git/info/refs?service=git-upload-pack").decode("utf-8", "replace")
+    m = re.search(r"([0-9a-f]{40}) refs/heads/main\b", refs)
+    if not m:
+        raise ValueError("the online copy was not found")
+    commit = m[1]
+    if commit == SEEN["commit"]:
+        return False
+
+    def get(name):
+        return fetch(f"https://raw.githubusercontent.com/{repo}/{commit}/{name}")
     raw = get("release.json")
     info = json.loads(raw)
     bad = BAD.read_text().split() if BAD.exists() else []
     if info["build"] <= int((HERE / "BUILD").read_text()) or str(info["build"]) in bad:
+        SEEN["commit"] = commit
         return False
     if not_allowed(info["files"]):
         raise ValueError("the online version has files that are not allowed")
@@ -74,8 +88,9 @@ def watch_github():
             download()
             panel.NOTE["text"] = ""
         except Exception as e:
+            if not panel.NOTE["text"]:      # say it once, not every 20 seconds
+                say(f"Could not check for updates: {e}")
             panel.NOTE["text"] = "Could not check for updates"
-            say(f"Could not check for updates: {e}")
         time.sleep(EVERY)
 
 
