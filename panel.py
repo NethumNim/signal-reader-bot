@@ -13,7 +13,7 @@ from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from setup_flow import SETUP, Problem, forget_channel
+from setup_flow import SETUP, Problem, desktop_icon, forget_channel
 
 HERE = Path(__file__).resolve().parent
 PORT = 8765
@@ -71,6 +71,8 @@ class Page(BaseHTTPRequestHandler):
         if self.path in ("/start", "/pause"):
             set_trading(self.path == "/start")
             return self.reply({})
+        if self.path == "/desktop":
+            return self.reply({"ok": desktop_icon(ask=True)})
         if self.path == "/channel":         # pick another channel
             if not SETUP.active:
                 set_trading(False)

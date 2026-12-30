@@ -12,7 +12,7 @@ from telethon import TelegramClient, events
 
 from broker import Broker, Refused
 from core import HERE, Handler, load_config
-from setup_flow import LOGIN, forget_channel, read_login
+from setup_flow import LOGIN, desktop_icon, forget_channel, read_login
 
 
 
@@ -24,6 +24,7 @@ def client():
 
 
 async def run():
+    desktop_icon()
     cfg = load_config()
     broker = Broker(mt5, cfg)
     if cfg.place_trades:

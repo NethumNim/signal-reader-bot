@@ -164,7 +164,7 @@ dialog button{padding:12px 20px;border-radius:15px;font-weight:600;background:va
 <h2>Trades right now</h2><div id="trades"></div>
 <h2>Latest signals</h2><div id="list"></div>
 <h2>New to trading? Tap a word</h2><div class="words" id="words"></div><p id="mean" aria-live="polite"></p>
-<div class="links"><button id="around">Show me around</button><button id="chan">Choose another channel</button></div>
+<div class="links"><button id="desk">Put the robot on my desktop</button><button id="around">Show me around</button><button id="chan">Choose another channel</button></div>
 <footer id="foot"></footer>
 </div>
 <section id="wiz" hidden aria-label="Set up"><ol class="stones" id="stones" aria-hidden="true"></ol><div class="stage" id="stage"></div></section>
@@ -319,6 +319,9 @@ function tour(i){const w=document.querySelector(TOUR[i]?.[0]);if(!w||!$("wiz").h
 function endTour(){$("tour").hidden=true;hush();scrollTo({top:0})}
 $("thear").innerHTML=EAR;$("thear").onclick=()=>speak(TOUR[ti][1]+". "+TOUR[ti][2]);$("tend").onclick=endTour;$("tnext").onclick=()=>ti<TOUR.length-1?tour(ti+1):endTour()
 $("around").onclick=()=>tour(0);addEventListener("keydown",e=>{if(e.key==="Escape"&&!$("tour").hidden)endTour()});addEventListener("resize",()=>{if(!$("tour").hidden)tour(ti)})
+$("desk").onclick=async()=>{const b=$("desk"),t="Put the robot on my desktop";b.disabled=true;b.textContent="Adding it…";let m
+ try{const r=await fetch("/desktop",{method:"POST",headers:{"X-Token":TOKEN}});m=r.ok?(await r.json()).ok?"Done! Look at your desktop":"That did not work. Tell Claude about it":"Look at your desktop. Not there? Close and open the bot once"}catch{m="The app is closed. Open START HERE again"}
+ b.textContent=m;setTimeout(()=>{b.textContent=t;b.disabled=false},7000)}
 $("chan").onclick=()=>$("ask2").showModal();$("no2").onclick=()=>$("ask2").close();$("yes2").onclick=()=>{$("ask2").close();at=3;fetch("/channel",{method:"POST",headers:{"X-Token":TOKEN}})}
 
 let missed=0

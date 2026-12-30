@@ -1,19 +1,19 @@
 {
- "build": 7,
- "version": "Updates fixed, robot icon on the desktop",
+ "build": 8,
+ "version": "Desktop button",
  "files": {
-  "BUILD": "7902699be42c8a8e46fbbb4501726517e86b22c56a189f7625a6da49081b2451",
+  "BUILD": "2c624232cdd221771294dfbb310aca000a0df6ac8b66b696d90ef06fdefb64a3",
   "README.txt": "5f81b50c27a8b6e1f1f63c15b470f9e57e18c8a96c995a0e4a8c516b19b2a07b",
-  "bot.py": "8f5b2bb4f6dbfc60d472ce8dd249161de64afe4e415c9f450f125114ef68ff58",
+  "bot.py": "50f090da700b6425150056956ec355d1dfc769303bc06069286a511680e38981",
   "broker.py": "d2d1792e1521edff9ef9f736be6506da02651f52bbc630eceb6aa3e658268b59",
   "core.py": "49f66e3c16fe499952ac908feb585ff985ad0815a4d829f81780304d6e71ded0",
-  "panel.html": "a5f47f511858db876ddc311fd1588501df3ae00be342b616c334428e9ddbc04b",
-  "panel.py": "0e6bb54528691050e4b3e8e35f63eae5a7f4bb694c6361e0dd51f5e4d0dd83be",
+  "panel.html": "1c1c7c71a7e29a9af174e84ea402dbfdd167853baec5049a8b45ac1119965496",
+  "panel.py": "1ba428584d8b0141833d99350b44e435510184bcb6a63b27cae7479842bd22ec",
   "requirements.txt": "3d7ec16f365dc09cf21506a1adffaf55836e555b852e92f37828cc3b924de5b8",
   "selftest.py": "24bf8a8e24360a432c9ec282a3cb7e045438f887024768bbc8c50cda884964e4",
   "settings.example.ini": "00ad55399c737e97213ab1520d22bc6107e1407ed5179f96f7ff3921bf27e907",
-  "setup_flow.py": "28432f248f5b7be35dc4bc4b67d577dcc0623f37cc2bc4cff27f96feb07bfb0b",
+  "setup_flow.py": "6482bef3aba5c834cd70c2e2b2bb77b0f45adbbc3ea1d429a8ca6c3fd16bcee5",
   "signal_parser.py": "02a24df07dad09c37ae5cc3efce126e27797c14d1ccc293dced95114043711bd",
-  "start.py": "0c003f1d5cd1723e9f484a03fcb92c825394a497be58d2dd93860aa437f88da2"
+  "start.py": "835a882db24fab06d5a5ef32ea1612bab0b2a84f34095e335db37978d16fdd3b"
  }
 }
