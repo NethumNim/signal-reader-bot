@@ -17,11 +17,12 @@ from setup_flow import SETUP, Problem, desktop_icon, forget_channel
 
 HERE = Path(__file__).resolve().parent
 PORT = 8765
-NOTE = {"text": "", "update": "checking", "next": None}     # update: checking, ok, new or error
+NOTE = {"text": "", "update": "checking", "next": None, "checks": 0}     # update: checking, ok, new or error
 TOKEN = secrets.token_urlsafe(24)       # only our own page knows it
 RUN = secrets.token_hex(4)              # changes when the app restarts, so the window reloads itself
 RESTART = threading.Event()
 QUIT = threading.Event()
+CHECK = threading.Event()               # "Check for updates" was pressed
 SETTING = re.compile(r"^(place_trades\s*=\s*)(\w+)", re.M)
 
 
@@ -55,6 +56,7 @@ def state():
     s["rows"] = rows[::-1][:40]
     s["build"] = (HERE / "BUILD").read_text().strip()
     s["note"], s["update"], s["run"], s["next"] = NOTE["text"], NOTE["update"], RUN, NOTE["next"]
+    s["checks"] = NOTE["checks"]
     version = HERE / "version.txt"
     s["news"] = version.read_text(encoding="utf-8") if version.exists() else ""
     s["setup"] = SETUP.state()
@@ -75,6 +77,9 @@ class Page(BaseHTTPRequestHandler):
         if self.path in ("/start", "/pause"):
             set_trading(self.path == "/start")
             return self.reply({})
+        if self.path == "/check":
+            self.reply({"checks": NOTE["checks"]})
+            return CHECK.set()
         if self.path == "/quit":
             self.reply({})
             return QUIT.set()

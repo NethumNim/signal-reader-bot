@@ -96,7 +96,9 @@ def watch_github():
             if not panel.NOTE["text"]:      # say it once, not every 20 seconds
                 say(f"Could not check for updates: {e}")
             panel.NOTE.update(text="Could not check for updates", update="error")
-        time.sleep(EVERY)
+        panel.NOTE["checks"] += 1
+        panel.CHECK.wait(EVERY)
+        panel.CHECK.clear()
 
 
 def mark_bad(build):
