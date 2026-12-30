@@ -103,7 +103,7 @@ def watch_github():
 
 
 def watch_login():
-    """Once a minute: is this login still allowed, and is no other bot trading the same MT5 account?"""
+    """Every 2 minutes: is this login still allowed, and is no other bot trading the same MT5 account?"""
     while True:
         ACCOUNT.changed.wait(LOGIN_EVERY)
         ACCOUNT.changed.clear()

@@ -24,7 +24,7 @@ RUN = secrets.token_hex(4)              # changes when the app restarts, so the 
 RESTART = threading.Event()
 QUIT = threading.Event()
 STOPPED = {"text": ""}                  # why trading was paused by itself, shown in the window
-NO_SERVER = "Cannot reach dragora.lk to check your login. Check your internet and try again."
+NO_SERVER = "Cannot check your login. Check your internet and try again."
 CHECK = threading.Event()               # "Check for updates" was pressed
 SETTING = re.compile(r"^(place_trades\s*=\s*)(\w+)", re.M)
 

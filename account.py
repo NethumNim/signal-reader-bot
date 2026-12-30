@@ -1,4 +1,4 @@
-"""The login of the app. Logins are made by the admin and checked at dragora.lk, once a minute.
+"""The login of the app. Logins are made by the admin and checked online every 2 minutes, at the bot's own server.
 
 Sent: username and password (only when logging in), a random number for this computer, the app's version,
 if the bot is trading and how many trades are open, the bot's profit and loss of each day (so the admin can
@@ -18,14 +18,14 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 FILE = HERE / "account.json"
-SERVER = "https://www.dragora.lk/api/shop/reseller?app=signalbot"
-EVERY = 60
+SERVER = "https://hdwwoidswttoaiokkuvu.supabase.co/functions/v1/logins"
+EVERY = 120
 GRACE = 3 * 86400
 ADMIN = ("list", "days", "add", "active", "reset", "remove")
 
 
 class NoServer(Exception):
-    """No answer: no internet, or the website is busy."""
+    """No answer: no internet, or the server is busy."""
 
 
 class Denied(Exception):
