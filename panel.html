@@ -188,7 +188,7 @@ dialog button{padding:12px 20px;border-radius:15px;font-weight:600;background:va
 <dialog id="ask2"><h2>Choose another channel?</h2><p>Trading pauses while you choose. Trades already open stay in MT5 with their stop.</p><div><button class="yes" id="yes2" style="background:var(--violet)">Yes, choose again</button><button id="no2">No, go back</button></div></dialog>
 <dialog id="ask"><h2>Trade with real money?</h2><p>Your settings allow a real account. If MT5 is logged in to it, the bot will use real money. You can lose all of it.</p><div><button class="yes" id="yes">Yes, use real money</button><button id="no">No, go back</button></div></dialog>
 <script>
-const TOKEN="__TOKEN__",$=i=>document.getElementById(i),el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
+const LABEL="1.15",TOKEN="__TOKEN__",$=i=>document.getElementById(i),el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
 const money=x=>(x<0?"-$":"$")+Math.abs(x).toFixed(2),signed=x=>(x>0?"+":"")+money(x),set=(i,t)=>{if($(i).textContent!==t)$(i).textContent=t}
 const NAMES={GOLD:"gold",XAUUSD:"gold",SILVER:"silver",XAGUSD:"silver",BTCUSD:"Bitcoin",ETHUSD:"Ethereum"}
 const nice=s=>{const k=s.replace(/(#|m#|micro)$/,"");return NAMES[k]||(/^[A-Z]{6}$/.test(k)?k.slice(0,3)+"/"+k.slice(3):s)}
@@ -248,22 +248,22 @@ const mem={get:()=>{try{return+localStorage.getItem("build")}catch{return 0}},se
 const upbox=h=>{const u=$("up");u.innerHTML='<div class="upc">'+h+"</div>";u.hidden=false;return u.firstChild}
 /* flying to the next version */
 function fly(a,b){flew=Date.now();from=a;const sky=Array.from({length:14},(_,i)=>`<i style="left:${(i*37+9)%100}%;animation-duration:${.7+i%5*.22}s;animation-delay:-${i*.31}s"></i>`).join("")
- const c=upbox(`<div class="sky">${sky}</div><div class="fly">${BOT}<div class="flame"></div></div><div class="jump"><b>${+a}</b>${GO}<b>${+b}</b></div><h2>Updating to version ${+b}</h2><p id="phase">Getting the new version</p><div class="pipe"><i id="fill"></i></div><p>Your settings and open trades stay the same.</p>`)
+ const c=upbox(`<div class="sky">${sky}</div><div class="fly">${BOT}<div class="flame"></div></div><div class="jump"><b>${a}</b>${GO}<b>${b}</b></div><h2>Updating to version ${b}</h2><p id="phase">Getting the new version</p><div class="pipe"><i id="fill"></i></div><p>Your settings and open trades stay the same.</p>`)
  ;[["Getting the new version",30,100],["Testing that it works",62,1500],["Putting it in",92,3200]].forEach(([t,w,d])=>setTimeout(()=>{if($("fill")){$("fill").style.width=w+"%";$("phase").textContent=t}},d))}
-function land(s){mem.set(s.build);const l=s.news.split("|").filter(Boolean),c=upbox(`<div class="fly">${BOT}</div><h2 style="margin-top:14px">You have version ${+s.build}</h2><p>Here is what is new.</p><ul class="won"></ul><button class="go">Great</button>`)
+function land(s){mem.set(s.build);const l=s.news.split("|").filter(Boolean),c=upbox(`<div class="fly">${BOT}</div><h2 style="margin-top:14px">You have version ${LABEL}</h2><p>Here is what is new.</p><ul class="won"></ul><button class="go">Great</button>`)
  l.forEach((t,i)=>{const x=el("li","",t);x.style.animationDelay=.25+i*.14+"s";c.querySelector(".won").append(x)})
  if(!calm)for(let i=0;i<34;i++){const x=el("i","bit"),a=i/34*6.28,d=130+i%6*32;x.style.cssText=`--dx:${Math.cos(a)*d}px;--dy:${Math.sin(a)*d+110}px;--r:${i*67}deg;background:${["#ffc247","#5ff0c0","#ff7d9c","#fff","#5cc0ff"][i%5]}`;c.append(x)}
  const b=c.querySelector(".go");b.onclick=()=>$("up").hidden=true;b.focus({preventScroll:true})}
 function version(s){const u=s.update,id=s.build+"|"+s.run
- if(s.next&&!s.setup&&!flew&&s.next.build>s.build)fly(s.build,s.next.build)
+ if(s.next&&!s.setup&&!flew&&s.next.build>s.build)fly(LABEL,String(s.next.label||s.next.build).replace(/[^\d.]/g,""))
  if(seen&&seen!==id&&!flew&&seen.split("|")[0]===String(s.build)&&!($("up").hidden&&$("tour").hidden))return    // reading something: reload after
- if(seen&&seen!==id&&!s.setup){if(!flew&&seen.split("|")[0]!==String(s.build))fly(seen.split("|")[0],s.build)
+ if(seen&&seen!==id&&!s.setup){
   const left=flew?5200-(Date.now()-flew):0;return left>0?void setTimeout(()=>location.reload(),left):location.reload()}
- if(flew&&!s.next&&seen===id&&Date.now()-flew>9000){flew=0;const c=upbox(`<div class="fly">${BOT}</div><h2 style="margin-top:14px">I kept version ${+s.build}</h2><p>The new version did not pass my test, so I did not use it. Everything works as before.</p><button class="go" style="margin-top:20px">OK</button>`);c.querySelector(".go").onclick=()=>$("up").hidden=true}
+ if(flew&&!s.next&&seen===id&&Date.now()-flew>9000){flew=0;const c=upbox(`<div class="fly">${BOT}</div><h2 style="margin-top:14px">I kept version ${LABEL}</h2><p>The new version did not pass my test, so I did not use it. Everything works as before.</p><button class="go" style="margin-top:20px">OK</button>`);c.querySelector(".go").onclick=()=>$("up").hidden=true}
  if(!seen&&!s.setup&&s.news&&!s.next){const m=mem.get();if(+s.build>m)land(s);else mem.set(s.build)}
  seen=id
  const T={ok:["Up to date","var(--mint)"],new:["Updating now","#f09a12"],checking:["Checking for updates","var(--violet)"],error:["Cannot check for updates","var(--coral)"]}[u]
- $("ver").hidden=false;$("ver").className="ver"+(u==="new"||u==="checking"?" busy":"");set("vt","Version "+s.build+(T?": "+T[0]:""));$("ver").style.setProperty("--v",T?T[1]:"#a99bc9")}
+ $("ver").hidden=false;$("ver").className="ver"+(u==="new"||u==="checking"?" busy":"");set("vt","Version "+LABEL+(T?": "+T[0]:""));$("ver").style.setProperty("--v",T?T[1]:"#a99bc9")}
 function show(s){S=s;version(s)
  if(wizard(s))return
  const wait=Date.now()<busy,mode=wait||(!s.running&&Date.now()-born<25000)?"WAKE":!s.running?"OFF":s.mode

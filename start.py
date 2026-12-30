@@ -88,7 +88,7 @@ def watch_github():
         try:
             if download():
                 info = json.loads(READY.read_text(encoding="utf-8"))
-                panel.NOTE.update(update="new", next={"build": info["build"], "news": info["version"]})
+                panel.NOTE.update(update="new", next={"build": info["build"], "label": info.get("label", "")})
             elif not READY.exists():
                 panel.NOTE.update(update="ok", next=None)
             panel.NOTE["text"] = ""
