@@ -72,9 +72,12 @@ function passwordProblem(pw, who = []) {
   return null;
 }
 
+// the address Supabase's own front door saw; the other header can be made up by the sender
+const address = (req) => (req.headers.get('cf-connecting-ip') || (req.headers.get('x-forwarded-for') || 'unknown').split(',')[0]).trim();
+
 // ---- too many tries from one connection (its address is only kept scrambled) ----
 async function tooMany(req, what, [max, mins]) {
-  const key = await hidden(`${what}|${(req.headers.get('x-forwarded-for') || 'unknown').split(',')[0].trim()}`);
+  const key = await hidden(`${what}|${address(req)}`);
   const row = need(await serviceDb(`bot_tries?key=eq.${key}&select=hits,window_start&limit=1`))[0];
   const fresh = !row || Date.now() - new Date(row.window_start).getTime() > mins * 60000;
   if (!fresh && row.hits >= max) return true;
