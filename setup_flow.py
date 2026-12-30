@@ -98,6 +98,7 @@ def desktop_icon(again=False):
         quiet = Path(sys.executable).with_name("pythonw.exe")       # opens without a black window
         exe, args = (quiet, f'"{home / "start.py"}"') if quiet.exists() else (home / "START HERE.bat", "")
         r = subprocess.run(["powershell", "-NoProfile", "-Command", script], timeout=60,
+                           stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                            env={**os.environ, "BOT_HOME": str(home), "BOT_EXE": str(exe), "BOT_ARGS": args},
                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         if r.returncode == 0:

@@ -357,6 +357,11 @@ function tour(i){const w=document.querySelector(TOUR[i]?.[0]);if(!w||!$("wiz").h
 function endTour(){$("tour").hidden=true;hush();scrollTo({top:0})}
 $("thear").innerHTML=EAR;$("thear").onclick=()=>speak(TOUR[ti][1]+". "+TOUR[ti][2]);$("tend").onclick=endTour;$("tnext").onclick=()=>ti<TOUR.length-1?tour(ti+1):endTour()
 $("around").onclick=()=>tour(0);addEventListener("keydown",e=>{if(e.key==="Escape"&&!$("tour").hidden)endTour()});addEventListener("resize",()=>{if(!$("tour").hidden)tour(ti)})
+$("look").onclick=async()=>{const b=$("look"),say=t=>{$("lt").textContent=t;b.classList.remove("on");setTimeout(()=>{$("lt").textContent="Check for updates";b.disabled=false},4000)}
+ b.disabled=true;b.classList.add("on");$("lt").textContent="Looking…"
+ try{const r=await fetch("/check",{method:"POST",headers:{"X-Token":TOKEN}});if(!r.ok)return say("Close and open the bot once");const n=(await r.json()).checks,t0=Date.now()
+  while(Date.now()-t0<40000){await new Promise(f=>setTimeout(f,600));const s=await(await fetch("/state")).json();if(s.checks>n){if(s.next)return tick();return say(s.update==="error"?"No internet? Try again":"You have the newest one")}}
+  say("That took too long. Try again")}catch{say("The robot is not running")}}
 let off=false
 $("off").onclick=()=>$("ask3").showModal();$("no3").onclick=()=>$("ask3").close();$("yes3").onclick=()=>{$("ask3").close();off=true;fetch("/quit",{method:"POST",headers:{"X-Token":TOKEN}})}
 $("chan").onclick=()=>$("ask2").showModal();$("no2").onclick=()=>$("ask2").close();$("yes2").onclick=()=>{$("ask2").close();at=3;fetch("/channel",{method:"POST",headers:{"X-Token":TOKEN}})}

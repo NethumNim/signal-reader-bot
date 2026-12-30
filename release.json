@@ -1,18 +1,18 @@
 {
- "build": 13,
+ "build": 14,
  "version": "The robot goes on your desktop by itself|A Check for updates button at the top",
  "files": {
-  "BUILD": "3fdba35f04dc8c462986c992bcf875546257113072a909c162f7e470e581e278",
+  "BUILD": "8527a891e224136950ff32ca212b45bc93f69fbb801c3b1ebedac52775f99e61",
   "README.txt": "064f2c4010660c8c2640df36045907475fea8b01a2274aae5fa14e6aa56a49c1",
   "bot.py": "46857b5e815dc1111ad4123b4f1d42ee310a08984c24e9fee46b081f041c36b3",
   "broker.py": "d2d1792e1521edff9ef9f736be6506da02651f52bbc630eceb6aa3e658268b59",
   "core.py": "49f66e3c16fe499952ac908feb585ff985ad0815a4d829f81780304d6e71ded0",
-  "panel.html": "7605949b8e7670b627cbf259489c54059fef5546b14d0d7beb2df0518d2e45c4",
+  "panel.html": "19955a75b3e9dd0f783244f337f8c1c61b65bc91fa2957ac2dfd4f3cabcfaa8d",
   "panel.py": "5d375a55dea620687bda42a9addb328770836665ca330dbb353ee2087a2fcf5f",
   "requirements.txt": "3d7ec16f365dc09cf21506a1adffaf55836e555b852e92f37828cc3b924de5b8",
   "selftest.py": "454bcef9a1aed2b1162d76ed3b12fb6a4a3c64381ec99426ce20096d73ce1968",
   "settings.example.ini": "00ad55399c737e97213ab1520d22bc6107e1407ed5179f96f7ff3921bf27e907",
-  "setup_flow.py": "4d2de7bb940583547cf5d5a09a8fe0d6d04c5c2be7c3c298fa825b10ea55c49f",
+  "setup_flow.py": "35eaaa9e988cabe01c884ba70ad3ea3e1b702e750760c6966d4040429528a733",
   "signal_parser.py": "02a24df07dad09c37ae5cc3efce126e27797c14d1ccc293dced95114043711bd",
   "start.py": "428913d8c0b57ee0966e2fe9f8b5dec71824a91ea24ffdbee0e4047cad8f25be"
  }
