@@ -1,19 +1,19 @@
 {
- "build": 10,
- "version": "No black window, version at the top, off button",
+ "build": 11,
+ "version": "A flying robot shows when I update|You see what is new after every update|The version is always at the top",
  "files": {
-  "BUILD": "4a44dc15364204a80fe80e9039455cc1608281820fe2b24f1e5233ade6af1dd5",
+  "BUILD": "4fc82b26aecb47d2868c4efbe3581732a3e7cbcc6c2efb32062c08170a05eeb8",
   "README.txt": "064f2c4010660c8c2640df36045907475fea8b01a2274aae5fa14e6aa56a49c1",
-  "bot.py": "50f090da700b6425150056956ec355d1dfc769303bc06069286a511680e38981",
+  "bot.py": "46857b5e815dc1111ad4123b4f1d42ee310a08984c24e9fee46b081f041c36b3",
   "broker.py": "d2d1792e1521edff9ef9f736be6506da02651f52bbc630eceb6aa3e658268b59",
   "core.py": "49f66e3c16fe499952ac908feb585ff985ad0815a4d829f81780304d6e71ded0",
-  "panel.html": "69637fe34fb3b7037eab52f3d71d07a4c835ac822332677540bf7ab8d479baf9",
-  "panel.py": "987d257bf64a52e767fe936ae20245069c927b3735b8005df5d8c82c4fed5796",
+  "panel.html": "dfc9c4f4e34f16eb54da2657da2c4528e5eec64c3498d658637cf6b85d2d1584",
+  "panel.py": "5a8e0b67081301fefa5b23babd94217e02e5400a043ab49c81593d9fce659360",
   "requirements.txt": "3d7ec16f365dc09cf21506a1adffaf55836e555b852e92f37828cc3b924de5b8",
   "selftest.py": "454bcef9a1aed2b1162d76ed3b12fb6a4a3c64381ec99426ce20096d73ce1968",
   "settings.example.ini": "00ad55399c737e97213ab1520d22bc6107e1407ed5179f96f7ff3921bf27e907",
   "setup_flow.py": "8d556c47936fbd46ba0a2afd8d29affe50ab86f74ae69d50ea42227735c478a7",
   "signal_parser.py": "02a24df07dad09c37ae5cc3efce126e27797c14d1ccc293dced95114043711bd",
-  "start.py": "c855ed9211ff192a05cfe00731904849c9d18349a455a66ea201e1ea538270db"
+  "start.py": "8035bacbb223fc38dcbb57801c980506b3d9d539a901c5770c0766d7bb7a1b8a"
  }
 }

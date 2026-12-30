@@ -87,9 +87,10 @@ def watch_github():
     while True:
         try:
             if download():
-                panel.NOTE["update"] = "new"
+                info = json.loads(READY.read_text(encoding="utf-8"))
+                panel.NOTE.update(update="new", next={"build": info["build"], "news": info["version"]})
             elif not READY.exists():
-                panel.NOTE["update"] = "ok"
+                panel.NOTE.update(update="ok", next=None)
             panel.NOTE["text"] = ""
         except Exception as e:
             if not panel.NOTE["text"]:      # say it once, not every 20 seconds
@@ -240,11 +241,12 @@ def main():
                 continue
             try:
                 info = check()
-                say(f"Update found: {info['version']}. Restarting the bot...")
+                say(f"Update found: {info['version'].replace('|', ', ')}. Restarting the bot...")
                 FLAG.touch()
             except Exception as e:
                 info = None
                 say(f"Update refused, the bot keeps running as it was: {e}")
+                panel.NOTE.update(update="ok", next=None)
                 try:
                     mark_bad(json.loads(READY.read_text(encoding="utf-8"))["build"])
                 except (OSError, ValueError, KeyError):
@@ -253,7 +255,8 @@ def main():
         if info:
             install(info)
             shutil.rmtree(INCOMING, ignore_errors=True)
-            say(f"Updated to: {info['version']}")
+            say(f"Updated to version {info.get('build', '')}")
+            panel.NOTE.update(update="ok", next=None)
             trial_until, build = time.time() + TRIAL, info.get("build")
             if {"start.py", "panel.py", "setup_flow.py"} & set(info["files"]):
                 renew = True

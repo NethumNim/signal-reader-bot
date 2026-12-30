@@ -17,7 +17,7 @@ from setup_flow import SETUP, Problem, desktop_icon, forget_channel
 
 HERE = Path(__file__).resolve().parent
 PORT = 8765
-NOTE = {"text": "", "update": "checking"}     # update: checking, ok, new or error
+NOTE = {"text": "", "update": "checking", "next": None}     # update: checking, ok, new or error
 TOKEN = secrets.token_urlsafe(24)       # only our own page knows it
 RUN = secrets.token_hex(4)              # changes when the app restarts, so the window reloads itself
 RESTART = threading.Event()
@@ -54,7 +54,9 @@ def state():
         pass
     s["rows"] = rows[::-1][:40]
     s["build"] = (HERE / "BUILD").read_text().strip()
-    s["note"], s["update"], s["run"] = NOTE["text"], NOTE["update"], RUN
+    s["note"], s["update"], s["run"], s["next"] = NOTE["text"], NOTE["update"], RUN, NOTE["next"]
+    version = HERE / "version.txt"
+    s["news"] = version.read_text(encoding="utf-8") if version.exists() else ""
     s["setup"] = SETUP.state()
     text = settings_text()
     s["on"] = SETTING.search(text)[2].lower() in ("yes", "true", "on", "1")

@@ -68,8 +68,7 @@ async def run():
     for x in reversed(recent):
         if (datetime.now(timezone.utc) - x.date).total_seconds() <= cfg.max_age_seconds:
             await on_message(SimpleNamespace(message=x))
-    version = HERE / "version.txt"
-    v = version.read_text(encoding="utf-8") if version.exists() else "first version"
+    v = "version " + (HERE / "BUILD").read_text().strip()
     print(f"Running ({v}). Keep this window and MT5 open. Press Ctrl+C to stop.", flush=True)
 
     def status():       # for the app window

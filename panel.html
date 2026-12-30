@@ -128,6 +128,16 @@ dialog button{padding:12px 20px;border-radius:15px;font-weight:600;background:va
 .back{color:var(--soft);text-decoration:underline}.oops{background:#ffe2e8;color:#9b1238;border-radius:14px;padding:11px 16px;margin-top:14px;font-weight:500}
 .pick{max-height:300px;overflow:auto;display:grid;gap:8px;margin-top:12px;padding:3px}.pick button{display:flex;gap:13px;align-items:center;text-align:left;padding:10px 14px;border-radius:16px;background:#fff;box-shadow:0 3px 0 #ddd0ff;overflow-wrap:anywhere}.pick button:hover{background:#efe9ff}.pick button[aria-pressed=true]{background:var(--violet);color:#fff}
 .pick i{width:38px;height:38px;flex:none;border-radius:50%;display:grid;place-items:center;font-style:normal;font-weight:600;color:#fff;background:linear-gradient(140deg,#5cc0ff,#2f7df6)}
+/* Update popup */
+#up{position:fixed;inset:0;z-index:9;display:grid;place-items:center;padding:18px;background:#2b1458b8;backdrop-filter:blur(7px);animation:fade .35s}#up[hidden]{display:none}@keyframes fade{from{opacity:0}}
+.upc{position:relative;overflow:hidden;width:min(480px,100%);max-height:calc(100vh - 36px);overflow-y:auto;border-radius:36px;text-align:center;color:#fff;padding:30px 32px 32px;background:linear-gradient(165deg,#24107e,#6d3bff 58%,#d65fe8);box-shadow:0 50px 100px -20px #12033fcc,inset 0 2px 0 #ffffff40;animation:pop .5s cubic-bezier(.2,1.4,.4,1)}
+.upc>*{position:relative}.sky{position:absolute;inset:0;pointer-events:none}.sky i{position:absolute;top:-70px;width:3px;height:54px;border-radius:2px;background:linear-gradient(transparent,#ffffffb0);animation:fall linear infinite}@keyframes fall{to{transform:translateY(720px)}}
+.fly{width:150px;margin:0 auto;animation:hover 1.3s ease-in-out infinite}.fly svg{display:block;width:100%;overflow:visible}@keyframes hover{50%{transform:translateY(-9px) rotate(2deg)}}
+.flame{width:46px;height:64px;margin:-9px auto 0;border-radius:50% 50% 50% 50%/28% 28% 72% 72%;background:radial-gradient(circle at 50% 22%,#fff7cf,#ffc247 38%,#f0476f 76%,transparent);transform-origin:top;animation:burn .16s infinite alternate}@keyframes burn{from{transform:scale(1,.82)}to{transform:scale(.88,1.12)}}
+.jump{display:flex;justify-content:center;align-items:center;gap:16px;margin:10px 0 8px}.jump b{min-width:78px;padding:6px 16px;border-radius:20px;font-size:42px;line-height:1.15;font-weight:600;background:#ffffff26}.jump b+svg+b{background:#fff;color:var(--deep);box-shadow:0 10px 22px -6px #12033f99;animation:glow 1.3s ease-in-out infinite}@keyframes glow{50%{transform:scale(1.07)}}.jump svg{width:34px}
+.upc h2{margin:0 0 6px;font-size:27px;color:#fff}.upc p{font-size:16px}.pipe{height:18px;border-radius:9px;background:#12033f66;box-shadow:inset 0 3px 5px #12033f77;margin:18px 0 9px;overflow:hidden}.pipe i{display:block;height:100%;width:4%;border-radius:9px;background:linear-gradient(90deg,#5ff0c0,#ffc247);transition:width 1.3s cubic-bezier(.3,.8,.3,1)}
+.won{list-style:none;padding:0;text-align:left;display:grid;gap:10px;margin:18px 0 22px}.won li{display:flex;gap:12px;align-items:center;background:#ffffff24;border-radius:17px;padding:11px 15px;font-weight:500;animation:slide .5s backwards cubic-bezier(.2,1,.3,1)}.won li::before{content:"";width:26px;height:26px;flex:none;border-radius:50%;background:var(--mint) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 13 4 4 8-9'/%3E%3C/svg%3E") center/80%}
+.bit{position:absolute;left:50%;top:26%;width:11px;height:15px;border-radius:3px;animation:burst 1.5s cubic-bezier(.1,.7,.4,1) forwards}@keyframes burst{to{transform:translate(var(--dx),var(--dy)) rotate(var(--r));opacity:0}}
 /* Show me around */
 #tour{position:fixed;inset:0;z-index:6}#tour[hidden]{display:none}
 #spot{position:fixed;border-radius:30px;box-shadow:0 0 0 200vmax #2b1458c9;outline:4px solid var(--sun);transition:all .5s cubic-bezier(.4,.1,.2,1)}
@@ -170,6 +180,7 @@ dialog button{padding:12px 20px;border-radius:15px;font-weight:600;background:va
 <footer id="foot"></footer>
 </div>
 <section id="wiz" hidden aria-label="Set up"><ol class="stones" id="stones" aria-hidden="true"></ol><div class="stage" id="stage"></div></section>
+<div id="up" hidden role="dialog" aria-modal="true" aria-live="polite" aria-label="Update"></div>
 <div id="tour" hidden role="dialog" aria-label="Show me around"><div id="spot"></div><div id="tip"><b id="tt"></b><p id="tx"></p><button class="hear" id="thear"></button><div class="row"><button class="back" id="tend">Stop</button><button class="next" id="tnext">Next</button></div></div></div>
 <dialog id="ask3"><h2>Turn off the robot?</h2><p>It stops reading signals. Trades already open stay in MT5 with their stop.</p><p style="margin-top:10px">If you only want to close this window, press the X at the top. The robot keeps working.</p><div><button class="yes" id="yes3">Yes, turn it off</button><button id="no3">No, keep it on</button></div></dialog>
 <dialog id="ask2"><h2>Choose another channel?</h2><p>Trading pauses while you choose. Trades already open stay in MT5 with their stop.</p><div><button class="yes" id="yes2" style="background:var(--violet)">Yes, choose again</button><button id="no2">No, go back</button></div></dialog>
@@ -229,8 +240,26 @@ function feed(rows){const key=JSON.stringify(rows)+all;if(key===rowsKey)return;c
   b.setAttribute("aria-expanded","false");b.title="Show the original message";b.onclick=()=>b.setAttribute("aria-expanded",l.classList.toggle("open"));q.append(el("p","",r.message));q.inert=false;f.append(q);l.append(b,f);l.style.animationDelay=first?i*70+"ms":i?"-1s":"0s";u.append(l)})
  $("list").replaceChildren(u);if(!all&&rows.length>5){const m=el("button","more","Show older signals");m.onclick=()=>{all=true;feed(S.rows)};$("list").append(m)}}
 
-let seen=""
-function version(s){const u=s.update,id=s.build+"|"+s.run;if(seen&&seen!==id&&!s.setup)return location.reload();seen=id
+let seen="",flew=0,from=0
+const GO='<svg viewBox="0 0 34 24" aria-hidden="true"><path d="M3 12h26M20 3l9 9-9 9" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+const mem={get:()=>{try{return+localStorage.getItem("build")}catch{return 0}},set:b=>{try{localStorage.setItem("build",b)}catch{}}}
+const upbox=h=>{const u=$("up");u.innerHTML='<div class="upc">'+h+"</div>";u.hidden=false;return u.firstChild}
+/* flying to the next version */
+function fly(a,b){flew=Date.now();from=a;const sky=Array.from({length:14},(_,i)=>`<i style="left:${(i*37+9)%100}%;animation-duration:${.7+i%5*.22}s;animation-delay:-${i*.31}s"></i>`).join("")
+ const c=upbox(`<div class="sky">${sky}</div><div class="fly">${BOT}<div class="flame"></div></div><div class="jump"><b>${+a}</b>${GO}<b>${+b}</b></div><h2>Updating to version ${+b}</h2><p id="phase">Getting the new version</p><div class="pipe"><i id="fill"></i></div><p>Your settings and open trades stay the same.</p>`)
+ ;[["Getting the new version",30,100],["Testing that it works",62,1500],["Putting it in",92,3200]].forEach(([t,w,d])=>setTimeout(()=>{if($("fill")){$("fill").style.width=w+"%";$("phase").textContent=t}},d))}
+function land(s){mem.set(s.build);const l=s.news.split("|").filter(Boolean),c=upbox(`<div class="fly">${BOT}</div><h2 style="margin-top:14px">You have version ${+s.build}</h2><p>Here is what is new.</p><ul class="won"></ul><button class="go">Great</button>`)
+ l.forEach((t,i)=>{const x=el("li","",t);x.style.animationDelay=.25+i*.14+"s";c.querySelector(".won").append(x)})
+ if(!calm)for(let i=0;i<34;i++){const x=el("i","bit"),a=i/34*6.28,d=130+i%6*32;x.style.cssText=`--dx:${Math.cos(a)*d}px;--dy:${Math.sin(a)*d+110}px;--r:${i*67}deg;background:${["#ffc247","#5ff0c0","#ff7d9c","#fff","#5cc0ff"][i%5]}`;c.append(x)}
+ const b=c.querySelector(".go");b.onclick=()=>$("up").hidden=true;b.focus({preventScroll:true})}
+function version(s){const u=s.update,id=s.build+"|"+s.run
+ if(s.next&&!s.setup&&!flew&&s.next.build>s.build)fly(s.build,s.next.build)
+ if(seen&&seen!==id&&!flew&&seen.split("|")[0]===String(s.build)&&!($("up").hidden&&$("tour").hidden))return    // reading something: reload after
+ if(seen&&seen!==id&&!s.setup){if(!flew&&seen.split("|")[0]!==String(s.build))fly(seen.split("|")[0],s.build)
+  const left=flew?5200-(Date.now()-flew):0;return left>0?void setTimeout(()=>location.reload(),left):location.reload()}
+ if(flew&&!s.next&&seen===id&&Date.now()-flew>9000){flew=0;const c=upbox(`<div class="fly">${BOT}</div><h2 style="margin-top:14px">I kept version ${+s.build}</h2><p>The new version did not pass my test, so I did not use it. Everything works as before.</p><button class="go" style="margin-top:20px">OK</button>`);c.querySelector(".go").onclick=()=>$("up").hidden=true}
+ if(!seen&&!s.setup&&s.news&&!s.next){const m=mem.get();if(+s.build>m)land(s);else mem.set(s.build)}
+ seen=id
  const T={ok:["Up to date","var(--mint)"],new:["Updating now","#f09a12"],checking:["Checking for updates","var(--violet)"],error:["Cannot check for updates","var(--coral)"]}[u]
  $("ver").hidden=false;$("ver").className="ver"+(u==="new"||u==="checking"?" busy":"");set("vt","Version "+s.build+(T?": "+T[0]:""));$("ver").style.setProperty("--v",T?T[1]:"#a99bc9")}
 function show(s){S=s;version(s)
@@ -289,7 +318,7 @@ const ORDER=["hello","mt5","algo","key","phone","code","channel"]
 const pic=k=>`<div class="pic">${PIC[k]}</div>`,inp=(id,l,x="")=>`<label for="${id}">${l}</label><input id="${id}" autocomplete="off" spellcheck="false" ${x}>`
 const btn=(t,off,back)=>`<div class="oops" id="oops" role="alert" hidden></div><div class="row"><button class="next" id="nx" ${off?"disabled":""}>${t}</button>${back?'<button class="back" id="bk">Go back</button>':""}</div>`
 function wizard(s){const w=$("wiz")
- if(!s.setup){if(!w.hidden){w.hidden=true;hush();born=Date.now();drawn="";at=0;chans=null;setTimeout(()=>tour(0),2500)}return false}
+ if(!s.setup){if(!w.hidden){w.hidden=true;hush();born=Date.now();drawn="";at=0;chans=null;setTimeout(()=>$("up").hidden&&tour(0),2500)}return false}
  w.hidden=false
  const g=s.setup.stage,name=at<3&&!(g==="channel"&&at===0)?["hello","mt5","algo"][at]:g;page(name);live();return true}
 function page(name){if(drawn===name||!STEPS[name])return;drawn=name;hush();const p=STEPS[name],i=ORDER.indexOf(name==="password"?"code":name)
@@ -334,6 +363,6 @@ $("off").onclick=()=>$("ask3").showModal();$("no3").onclick=()=>$("ask3").close(
 $("chan").onclick=()=>$("ask2").showModal();$("no2").onclick=()=>$("ask2").close();$("yes2").onclick=()=>{$("ask2").close();at=3;fetch("/channel",{method:"POST",headers:{"X-Token":TOKEN}})}
 
 let missed=0
-async function tick(){try{const s=await(await fetch("/state")).json();missed=0;if(s.running&&Date.now()>busy-6000)busy=0;show(s)}catch(e){if(++missed>2){$("wiz").hidden=true;$("hero").className="hero off";set("title",off?"The robot is off":"The robot is not running");set("sub","Double-click the robot on your desktop to turn it on again.");$("go").hidden=true}}}
+async function tick(){try{const s=await(await fetch("/state")).json();missed=0;if(s.running&&Date.now()>busy-6000)busy=0;show(s)}catch(e){if(++missed>(flew?16:2)){$("up").hidden=true;$("wiz").hidden=true;$("hero").className="hero off";set("title",off?"The robot is off":"The robot is not running");set("sub","Double-click the robot on your desktop to turn it on again.");$("go").hidden=true}}}
 tick();setInterval(tick,2500)
 </script></body></html>
