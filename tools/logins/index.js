@@ -75,15 +75,11 @@ function passwordProblem(pw, who = []) {
 // the address Supabase's own front door saw; the other header can be made up by the sender
 const address = (req) => (req.headers.get('cf-connecting-ip') || (req.headers.get('x-forwarded-for') || 'unknown').split(',')[0]).trim();
 
-// ---- too many tries from one connection (its address is only kept scrambled) ----
-async function tooMany(req, what, [max, mins]) {
-  const key = await hidden(`${what}|${address(req)}`);
-  const row = need(await serviceDb(`bot_tries?key=eq.${key}&select=hits,window_start&limit=1`))[0];
-  const fresh = !row || Date.now() - new Date(row.window_start).getTime() > mins * 60000;
-  if (!fresh && row.hits >= max) return true;
-  need(await serviceDb('bot_tries?on_conflict=key', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify(fresh ? { key, hits: 1, window_start: new Date().toISOString() } : { key, hits: row.hits + 1, window_start: row.window_start }) }));
-  return false;
+// ---- too many tries: counted inside the database in one step, so many tries at the same moment can't slip through ----
+async function count(what, mins) {
+  return need(await serviceDb('rpc/bot_try', { method: 'POST', body: JSON.stringify({ p_key: await hidden(what), p_minutes: mins }) }));
 }
+const tooMany = async (req, what, [max, mins]) => (await count(`${what}|${address(req)}`, mins)) > max;
 
 const answer = (code, body) => new Response(JSON.stringify(body), { status: code, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
 const res = { status: (code) => ({ json: (body) => answer(code, body) }) };
@@ -94,7 +90,10 @@ async function makeToken(u, device) {
 }
 const mine = (u) => ({ username: u.username, name: u.name || u.username, role: u.role });
 const patch = (id, row) => serviceDb(`bot_users?id=eq.${id}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(row) });
-const mt5Today = () => new Date(Date.now() + 2 * 3600000).toISOString().slice(0, 10); // the trading day changes at MT5's midnight
+const mt5Today = () => {
+  const d = new Date(), sunday = (m) => { const x = new Date(Date.UTC(d.getUTCFullYear(), m, 31, 1)); return x - x.getUTCDay() * 86400000; };
+  return new Date(d.getTime() + (d >= sunday(2) && d < sunday(9) ? 3 : 2) * 3600000).toISOString().slice(0, 10);
+}; // the trading day changes at MT5's midnight
 
 /** The app's days [["2026-12-31", total, won, lost, made, lost $], ...] as rows, or [] when anything looks wrong. */
 async function dayRows(userId, h) {
@@ -114,7 +113,7 @@ async function dayRows(userId, h) {
 async function byName(username) {
   if (!NAME.test(username)) return null;
   // "_" means "any letter" in ilike, so the exact name is compared here
-  const rows = need(await serviceDb(`bot_users?username=ilike.${encodeURIComponent(username.replace(/_/g, '\\_'))}&select=${FIELDS},password_hash,fails,locked_until,claim_until&limit=5`));
+  const rows = need(await serviceDb(`bot_users?username=ilike.${encodeURIComponent(username.replace(/_/g, '\\_'))}&select=${FIELDS},password_hash,claim_until&limit=5`));
   return (rows || []).find((u) => u.username.toLowerCase() === username.toLowerCase()) || null;
 }
 
@@ -139,8 +138,9 @@ async function login(req, res, b) {
   const username = text(b.username, 40), password = String(b.password || '').slice(0, 200), device = text(b.device, 80);
   if (!username || !password) return bad(res, 400, 'Type your username and your password.');
   if (device.length < 16) return bad(res, 400, 'Please update the app first.');
+  const tries = `name|${username.toLowerCase()}`; // counted before the password is looked at, also for names that do not exist
+  if ((await count(tries, LOCK_MINUTES)) > LOCK_AFTER) return bad(res, 429, 'Too many wrong passwords. Wait 15 minutes and try again.');
   const u = await byName(username);
-  if (u && new Date(u.locked_until || 0) > new Date()) return bad(res, 429, 'Too many wrong passwords. Wait 15 minutes and try again.');
   if (u && u.role === 'admin' && u.active && !u.password_hash && new Date(u.claim_until || 0) > new Date()) {
     const wrong = passwordProblem(password, [u.username]);
     if (wrong) return bad(res, 400, wrong);
@@ -151,15 +151,12 @@ async function login(req, res, b) {
     u.password_hash = await hashPassword(password);
   }
   if (!(await checkPassword(password, u?.password_hash || NOBODY)) || !u) {
-    if (u) {
-      const fails = u.fails + 1;
-      await patch(u.id, fails >= LOCK_AFTER ? { fails: 0, locked_until: new Date(Date.now() + LOCK_MINUTES * 60000).toISOString() } : { fails });
-    }
     return bad(res, 401, 'The username or password is not right.');
   }
   if (!u.active) return bad(res, 403, 'This login is paused. Ask the person who gave it to you.', 'paused');
+  need(await serviceDb(`bot_tries?key=eq.${await hidden(tries)}`, { method: 'DELETE', headers: { Prefer: 'return=minimal' } }));
   const dev = await hidden(device);
-  need(await patch(u.id, { fails: 0, locked_until: null, device: dev, last_seen: new Date().toISOString(), app_version: text(b.version, 12), ...(u.device !== dev && { mt5_key: null, mt5_seen: null }) }));
+  need(await patch(u.id, { device: dev, last_seen: new Date().toISOString(), app_version: text(b.version, 12), ...(u.device !== dev && { mt5_key: null, mt5_seen: null }) }));
   return res.status(200).json({ token: await makeToken(u, dev), user: mine(u) });
 }
 
@@ -182,7 +179,7 @@ async function check(res, b, u) {
 async function setPassword(id, password, username, ver, extra = {}) {
   const wrong = passwordProblem(password, [username]);
   if (wrong) return wrong;
-  need(await patch(id, { password_hash: await hashPassword(password), session_ver: ver + 1, fails: 0, locked_until: null, ...extra }));
+  need(await patch(id, { password_hash: await hashPassword(password), session_ver: ver + 1, ...extra }));
   return null;
 }
 

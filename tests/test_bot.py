@@ -136,3 +136,41 @@ def test_login(tmp_path,monkeypatch):
     monkeypatch.setattr(A,'ask',no('')); assert a.check()=='' and a.ok         # a strange answer never stops anyone
     monkeypatch.setattr(A,'ask',no('paused')); assert a.check()=='out' and not a.ok
     (tmp_path/'account.json').write_text('{broken'); assert not A.Account().ok
+def test_tricky():
+    src=open('tests/tricky.py').read(); g={}; exec(src[src.index('S='):src.index('for n,g in')],g)
+    for t in g['BAD'].values():
+        try: assert parse(t) is None,t
+        except Unclear: pass
+    for k,t in g['GOOD'].items():
+        if k!='spaces': assert parse(t) is not None,k
+    assert parse(g['GOOD']['pips']).tps==[4353,4356]
+def test_summer_time():
+    from broker import mt5_time as f
+    from datetime import datetime as D,timezone as Z
+    h=lambda *a:(f(D(*a,tzinfo=Z.utc).timestamp())-D(*a,tzinfo=Z.utc).timestamp())/3600
+    assert [h(2026,12,31),h(2027,3,28,0,59),h(2027,3,28,1),h(2027,7,1),h(2027,10,31,0,59),h(2027,10,31,1)]==[2,2,3,3,3,2]
+def test_price_moved(h):
+    real=h.m.order_send; n=[0]
+    def f(r):
+        if r['type_filling']==0:
+            n[0]+=1
+            if n[0]==1: h.m.ask=4350.4; return N(retcode=10020,comment='changed')
+        return real(r)
+    h.m.order_send=f; assert '2 x' in h.handle(1,SIG,2) and h.m.sent[0]['price']==4350.4
+    h.m.order_send=lambda r:N(retcode=10020,comment='x') if r['type_filling']==0 else N(retcode=10030,comment='')
+    assert 'moved too fast' in h.handle(2,SIG.replace('4353','4353.5'),2) and len(h.m.sent)==2
+def test_excel_open(h,tmp_path):
+    h.log=tmp_path; assert 'OPENED' in h.handle(1,SIG,2)
+def test_window_files(tmp_path,monkeypatch):
+    import panel as P
+    monkeypatch.setattr(P,'HERE',tmp_path); f=tmp_path/'messages.csv'
+    with f.open('w',encoding='utf-8-sig',newline='') as h:
+        import csv; w=csv.writer(h); w.writerow(['time','message id','message','result'])
+        for i in range(30000): w.writerow(['2026-12-31 10:00:00',i,'hello\n"world" 🔥','not a signal' if i%50 else 'OPENED: %d'%i])
+    t=time.time(); r=P.message_rows(); assert r[0]['result']=='OPENED: 29950' and len(r)==40 and time.time()-t<1
+    t=time.time(); [P.message_rows() for _ in range(200)]; assert time.time()-t<.2
+    f.write_bytes(b'\xff\xfe\x00broken"'); assert P.message_rows()==[]
+def test_frozen(tmp_path,monkeypatch):
+    import start as T,os
+    monkeypatch.setattr(T,'HERE',tmp_path); f=tmp_path/'status.json'; f.write_text('{}'); now=time.time()
+    assert not T.frozen(now-900); os.utime(f,(now-400,now-400)); assert T.frozen(now-900) and not T.frozen(now-10)

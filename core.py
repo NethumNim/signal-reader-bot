@@ -67,6 +67,12 @@ class Handler:
         return n == 1
 
     def write(self, msg_id, text, result):
+        try:
+            self._write(msg_id, text, result)
+        except OSError as e:            # for example the file is open in Excel
+            print("The list of messages could not be saved:", e, flush=True)
+
+    def _write(self, msg_id, text, result):
         new = not self.log.exists()
         with self.log.open("a", newline="", encoding="utf-8-sig" if new else "utf-8") as f:
             w = csv.writer(f)

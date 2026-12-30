@@ -51,3 +51,14 @@ alter table public.bot_tries enable row level security;
 alter table public.bot_secret enable row level security;
 revoke all on public.bot_tries, public.bot_secret from anon, authenticated;
 grant select, insert, update, delete on public.bot_users, public.bot_days, public.bot_tries, public.bot_secret to service_role;
+
+-- Counts one try and returns how many there were in this time window. One step, so tries at the same moment are all counted.
+create or replace function public.bot_try(p_key text, p_minutes integer) returns integer language sql security invoker set search_path = '' as $$
+  insert into public.bot_tries as t (key, hits, window_start) values (p_key, 1, now())
+  on conflict (key) do update set
+    hits = case when t.window_start < now() - make_interval(mins => p_minutes) then 1 else t.hits + 1 end,
+    window_start = case when t.window_start < now() - make_interval(mins => p_minutes) then now() else t.window_start end
+  returning hits
+$$;
+revoke execute on function public.bot_try(text, integer) from public, anon, authenticated;
+grant execute on function public.bot_try(text, integer) to service_role;

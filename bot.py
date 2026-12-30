@@ -2,6 +2,7 @@
 import asyncio
 import ctypes
 import json
+import os
 import sys
 import time
 from datetime import datetime
@@ -11,13 +12,25 @@ import MetaTrader5 as mt5
 from telethon import TelegramClient, events
 from telethon.errors import AuthKeyError, ChannelInvalidError, ChannelPrivateError, UnauthorizedError
 
-from broker import Broker, Refused
+from broker import Broker, Refused, mt5_time
 from core import HERE, Handler, load_config
+from signal_parser import Unclear, parse, parse_command
 from setup_flow import LOGIN, forget_channel, read_login
 
 LOGGED_OUT = (UnauthorizedError, AuthKeyError)      # for example when this login was removed on the phone
 NO_NET = (OSError, EOFError, BufferError, asyncio.TimeoutError)
 
+
+
+def save_file(name, data):
+    """All or nothing, so the window never reads half a file."""
+    part = HERE / (name + ".part")
+    part.write_text(json.dumps(data), encoding="utf-8")
+    for _ in range(5):
+        try:
+            return os.replace(part, HERE / name)
+        except PermissionError:             # the window is reading it right now
+            time.sleep(0.02)
 
 
 def client():
@@ -50,13 +63,63 @@ async def run():
     h = Handler(broker, cfg)
     c, chat = client()
     net = {"ok": None}                          # None = still starting, False = no internet
-    clock = {"off": 0.0}                        # seconds this computer's clock is wrong
+    clock = {"at": time.time(), "tick": time.monotonic()}       # Telegram's time, and when we asked
 
     def age_of(m):
-        return time.time() + clock["off"] - m.date.timestamp()
+        return clock["at"] + time.monotonic() - clock["tick"] - m.date.timestamp()
+
+    group = {"on": False, "admins": {}, "linked": None}
+
+    async def group_rules():
+        """A channel: only its owners can post. A group: everybody can, so only its admins are followed."""
+        try:
+            e = await c.get_entity(chat)
+            group["on"] = not getattr(e, "broadcast", False)
+            if not group["on"]:
+                return
+            if getattr(e, "megagroup", False):
+                from telethon.tl.functions.channels import GetFullChannelRequest
+                from telethon.tl.types import ChannelParticipantsAdmins
+                linked = (await c(GetFullChannelRequest(e))).full_chat.linked_chat_id
+                group["linked"] = int(f"-100{linked}") if linked else None
+                async for a in c.iter_participants(e, filter=ChannelParticipantsAdmins()):
+                    group["admins"][a.id] = (True, time.monotonic())
+        except NO_NET:
+            raise
+        except Exception as x:              # asked again for each person who posts
+            group["on"] = True              # not sure: then everybody is checked
+            print("The group's admins could not be listed:", repr(x), flush=True)
+
+    async def may_post(m):
+        who = getattr(m, "sender_id", None)
+        if not group["on"] or (who is not None and who in (chat, group["linked"])):    # the channel or an unnamed admin
+            return True
+        if who is None:
+            return False
+        known = group["admins"].get(who)
+        if known and time.monotonic() - known[1] < 900:
+            return known[0]
+        try:
+            yes = bool((await asyncio.wait_for(c.get_permissions(chat, who), 8)).is_admin)
+        except Exception as x:
+            print("Could not check who posted:", repr(x), flush=True)
+            return bool(known and known[0])
+        group["admins"][who] = (yes, time.monotonic())
+        return yes
+
+    def matters(text, reply_to):
+        try:
+            return parse(text) is not None or bool(reply_to and parse_command(text))
+        except Unclear:
+            return False
 
     async def on_message(e, edited=False, quiet=False):
         if not edited and not h.new(e.message.id):
+            return None
+        text = e.message.message or ""
+        if group["on"] and not await may_post(e.message):
+            if matters(text, e.message.reply_to_msg_id):
+                h.write(e.message.id, text, "NOT TRADED: not posted by an admin of the group")
             return None
         age, began = age_of(e.message), time.perf_counter()
         try:
@@ -101,9 +164,9 @@ async def run():
         if time.time() < history["next"] and today == history["today"]:
             return
         history.update(next=time.time() + 600, today=today)
-        data = dict(login=login, mode=mode, today=time.strftime("%Y-%m-%d", time.gmtime(time.time() + 7200)),
+        data = dict(login=login, mode=mode, today=time.strftime("%Y-%m-%d", time.gmtime(mt5_time())),
                     days=broker.by_day())
-        (HERE / "history.json").write_text(json.dumps(data), encoding="utf-8")
+        save_file("history.json", data)
 
     def status():       # for the app window
         s = dict(time=time.time(), mode="WATCH", max_signal=cfg.max_loss_per_signal, max_day=cfg.max_loss_per_day)
@@ -125,7 +188,7 @@ async def run():
             s["joining"] = True                 # the money is shown already, Telegram is next
         if net["ok"] is False:
             s.update(mode="PROBLEM", error="no internet")
-        (HERE / "status.json").write_text(json.dumps(s), encoding="utf-8")
+        save_file("status.json", s)
 
     async def wait_for_update():
         began, due, last = time.time(), 0, None
@@ -143,9 +206,14 @@ async def run():
         await c.disconnect()
 
     async def keep_reading():       # also notices within a minute that the internet is gone
+        checked = time.monotonic()
         while True:
             await asyncio.sleep(10)     # Telegram can be slow to announce a message, so look ourselves too
             try:
+                if time.monotonic() - checked > 600:
+                    checked = time.monotonic()
+                    await asyncio.wait_for(set_clock(), 25)
+                    await asyncio.wait_for(group_rules(), 25)
                 await asyncio.wait_for(catch_up(10 if net["ok"] else 100), 25)
                 net["ok"] = True
             except LOGGED_OUT:
@@ -162,8 +230,7 @@ async def run():
         """A wrong clock on this computer must not make new signals look old."""
         try:
             from telethon.tl.functions.updates import GetStateRequest
-            off = (await c(GetStateRequest())).date.timestamp() - time.time()
-            clock["off"] = off if abs(off) > 5 else 0.0
+            clock.update(at=(await c(GetStateRequest())).date.timestamp(), tick=time.monotonic())
         except OSError:
             raise
         except Exception as e:
@@ -183,6 +250,7 @@ async def run():
             else:
                 forget_channel()
                 raise Refused("the signal channel was not found, pick it again")
+        await group_rules()
         await set_clock()
         await asyncio.shield(ready)
         c.add_event_handler(on_message, events.NewMessage(chats=chat))
@@ -260,6 +328,5 @@ if __name__ == "__main__":
         print("Stopped. Open trades stay open in MT5 with their stop loss.")
     except (Refused, ValueError, KeyError, IndexError) as e:
         print("STOPPED:", e)
-        (HERE / "status.json").write_text(json.dumps(dict(time=time.time(), mode="PROBLEM", error=str(e))),
-                                          encoding="utf-8")
+        save_file("status.json", dict(time=time.time(), mode="PROBLEM", error=str(e)))
         sys.exit(2)

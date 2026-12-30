@@ -232,6 +232,15 @@ def update_while_waiting(server):
     return True
 
 
+def frozen(began):
+    """The bot writes status.json every few seconds. Nothing for 5 minutes means it hangs, for example inside MT5."""
+    try:
+        last = (HERE / "status.json").stat().st_mtime
+    except OSError:
+        last = 0
+    return time.time() - max(last, began) > 300
+
+
 def main():
     again = os.environ.pop("BOT_AGAIN", "")         # restarted by an update: the window is open already
     for n in range(120 if again else 1):
@@ -251,6 +260,8 @@ def main():
     threading.Thread(target=watch_login, daemon=True).start()
     trial_until, build, renew = 0, None, False
     while True:
+        if not ACCOUNT.ok and ACCOUNT.d.get("token"):
+            ACCOUNT.check()                     # not opened for some days: the login is still good
         if not ACCOUNT.ok:
             say("Log in in the window.")
             while not ACCOUNT.ok:
@@ -267,9 +278,15 @@ def main():
         p = subprocess.Popen([sys.executable, "-u", "bot.py", "run"], cwd=HERE, stdin=subprocess.DEVNULL,
                              creationflags=getattr(subprocess, "ABOVE_NORMAL_PRIORITY_CLASS", 0),     # trades first
                              stdout=sys.stdout, stderr=sys.stderr)
-        info, restart = None, False
+        info, restart, asked, began = None, False, 0, time.time()
         while p.poll() is None:
             time.sleep(1)
+            asked = (asked or time.time()) if FLAG.exists() else 0
+            if (asked and time.time() - asked > 90) or frozen(began):
+                say("The bot was stuck. Starting it again.")
+                p.kill()
+                p.wait()
+                continue
             if panel.QUIT.is_set():         # let it finish the message it is on
                 FLAG.touch()
                 try:
@@ -285,7 +302,10 @@ def main():
                 FLAG.touch()
             if renew and time.time() > trial_until and not info:    # the new version works: restart the app too
                 FLAG.touch()
-                p.wait()
+                try:
+                    p.wait(90)
+                except subprocess.TimeoutExpired:
+                    p.kill()
                 server.shutdown()
                 server.server_close()
                 start_again()

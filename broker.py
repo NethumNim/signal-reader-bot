@@ -5,12 +5,26 @@ from datetime import datetime, timedelta, timezone
 MAGIC = 20261230
 
 
+def mt5_time(t=None):
+    """XM's own clock: UTC + 2 hours, + 3 from the last Sunday of March to the last Sunday of October."""
+    d = datetime.fromtimestamp(time.time() if t is None else t, timezone.utc)
+
+    def last_sunday(month):
+        x = datetime(d.year, month, 31, 1, tzinfo=timezone.utc)
+        return x - timedelta(days=(x.weekday() + 1) % 7)
+    return d.timestamp() + (10800 if last_sunday(3) <= d < last_sunday(10) else 7200)
+
+
 class Refused(Exception):
     pass
 
 
 class Unsure(Refused):
     """MT5 gave no clear answer: the order may or may not be there."""
+
+
+class Moved(Refused):
+    """The price changed before the order arrived."""
 
 
 class Broker:
@@ -114,7 +128,7 @@ class Broker:
 
     def split_today(self):
         """[trades won, trades lost, dollars made, dollars lost] for trades that finished today."""
-        today = datetime.fromtimestamp(time.time() + 7200, timezone.utc).strftime("%Y-%m-%d")
+        today = datetime.fromtimestamp(mt5_time(), timezone.utc).strftime("%Y-%m-%d")
         return next((d[2:] for d in self.by_day(30) if d[0] == today), [0, 0, 0.0, 0.0])
 
     def open_risk(self, pos, orders):
@@ -147,7 +161,7 @@ class Broker:
         except Refused:
             risk = None
         return dict(mode="DEMO" if a.trade_mode == m.ACCOUNT_TRADE_MODE_DEMO else "REAL", login=a.login,
-                    balance=a.balance, today=self.today_net(int(time.time()) + 7200), risk=risk, split=self.split_today(),
+                    balance=a.balance, today=self.today_net(int(mt5_time())), risk=risk, split=self.split_today(),
                     trades=list(trades.values()), closed=[round(c[2], 2) for c in self.closed()][-12:])
 
     def plan(self, s):
@@ -194,12 +208,12 @@ class Broker:
             raise Refused("cannot work out the risk")
         return info, otype, price, tps, -one * len(tps), tick
 
-    def check_limits(self, risk, tick):
+    def check_limits(self, risk, tick, msg_id=None):
         c = self.cfg
         if risk > c.max_loss_per_signal:
             raise Refused(f"too risky: could lose ${risk:.2f}, your limit is ${c.max_loss_per_signal:.2f}")
         pos, orders = self.ours()
-        if len({x.comment.split("t")[0] for x in pos + orders}) >= c.max_open_signals:
+        if len({x.comment.split("t")[0] for x in pos + orders} - {f"s{msg_id}"}) >= c.max_open_signals:
             raise Refused(f"already {c.max_open_signals} signals open")
         lost = self.today_loss(tick.time)
         open_risk = self.open_risk(pos, orders)
@@ -217,6 +231,8 @@ class Broker:
         if r is None or r.retcode in (10012, 10031):       # time out, or connection lost
             raise Unsure("MT5 did not answer. Look in MT5 if the trade is there")
         good = (m.TRADE_RETCODE_DONE, m.TRADE_RETCODE_PLACED, m.TRADE_RETCODE_DONE_PARTIAL)
+        if r.retcode in (10004, 10020, 10021):
+            raise Moved("the price moved too fast")
         if r.retcode not in good:
             raise Refused(f"MT5 said no: {r.comment} ({r.retcode})")
         return r
@@ -255,7 +271,14 @@ class Broker:
                 req.update(action=m.TRADE_ACTION_PENDING, type_time=m.ORDER_TIME_SPECIFIED,
                            expiration=int(tick.time + self.cfg.pending_hours * 3600))
             try:
-                r = self.send(req)
+                try:
+                    r = self.send(req)
+                except Moved:
+                    fresh = self.plan(s)
+                    if not market or fresh[1] != otype:
+                        raise
+                    self.check_limits(fresh[4] / len(tps) * (len(tps) - n + 1), fresh[5], msg_id)
+                    r = self.send({**req, "price": round(fresh[2], info.digits)})
                 on_ticket(r.order, n)
                 done += 1
             except Unsure as e:

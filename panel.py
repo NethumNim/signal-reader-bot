@@ -9,7 +9,6 @@ import subprocess
 import threading
 import time
 import webbrowser
-from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -103,21 +102,35 @@ def account_action(action, d):
     return {"error": "Unknown button."}
 
 
+LAST = {"status": {}, "rows": [], "size": None}
+
+
+def message_rows():
+    """The newest messages. Reads only the end of the file, and only when it changed."""
+    f = HERE / "messages.csv"
+    try:
+        size = f.stat().st_size
+        if size == LAST["size"]:
+            return LAST["rows"]
+        with f.open("rb") as h:
+            h.seek(max(0, size - 600_000))
+            text = h.read().decode("utf-8-sig" if size <= 600_000 else "utf-8", "replace")
+        rows = [{"time": r[0], "message": r[2][:400], "result": r[3]} for r in csv.reader(text.splitlines(keepends=True))
+                if len(r) == 4 and re.match(r"\d{4}-\d\d-\d\d ", r[0]) and r[3] != "not a signal"]
+        LAST.update(size=size, rows=rows[::-1][:40])
+    except (OSError, csv.Error):
+        pass
+    return LAST["rows"]
+
+
 def state():
     try:
         s = json.loads((HERE / "status.json").read_text(encoding="utf-8"))
+        LAST["status"] = dict(s)
     except (OSError, ValueError):
-        s = {}
+        s = dict(LAST["status"])
     s["running"] = time.time() - s.get("time", 0) < 20
-    rows = []
-    try:
-        with (HERE / "messages.csv").open(encoding="utf-8-sig", newline="") as f:
-            for r in deque(csv.reader(f), 400):
-                if len(r) == 4 and r[0] != "time" and r[3] != "not a signal":
-                    rows.append({"time": r[0], "message": r[2][:400], "result": r[3]})
-    except OSError:
-        pass
-    s["rows"] = rows[::-1][:40]
+    s["rows"] = message_rows()
     s["build"] = (HERE / "BUILD").read_text().strip()
     s["note"], s["update"], s["run"], s["next"] = NOTE["text"], NOTE["update"], RUN, NOTE["next"]
     s["checks"] = NOTE["checks"]

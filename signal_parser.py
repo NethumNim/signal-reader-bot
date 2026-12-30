@@ -16,6 +16,14 @@ SL = r"\b(?:SL|S/L|S\.L\.?|STOP\s*-?\s*LOSS)(?![A-Z])"
 TP = r"(?:\bTPS?|\bT/P|\bT\.P\.?|\bTAKE\s*-?\s*PROFITS?|\bTARGETS?)(?![A-Z])"
 RESULT = re.compile(r"\b(HIT|REACHED|SECURED|BOOKED|CLOSED|RUNNING|SMASHED|DONE)\b")
 
+SIDE = re.compile(r"\b(?:BUY|SELL|LONG|SHORT)\b")
+# Words that mean "not a trade for now". Anywhere in the message:
+NOT_NOW = re.compile(r"\b(?:CANCEL\w*|INVALID\w*|IGNORE\w*|EXAMPLE|GET READY|STOPPED OUT|EXIT|WAIT|CLOSE (?:NOW|ALL|IT|THIS))\b"
+                     r"|\b(?:DO NOT|DON'?T|NEVER|AVOID)\W+(?:\w+\W+){0,2}(?:BUY|SELL|TAKE|ENTER|OPEN)\b")
+# ... and in the same line as buy or sell:
+MAYBE = re.compile(r"\b(?:IF|WHEN|ONCE|UNTIL|AFTER|CLOSE|SOON|LATER|TOMORROW|YESTERDAY|POSSIBLE|MAYBE)\b|\?")
+TIP = re.compile(r"\b(?:IF|WHEN|ONCE|AFTER|MOVE|CLOSE|SECURE)\b")      # "Move SL to entry after TP1 hit"
+
 
 @dataclass
 class Signal:
@@ -35,6 +43,8 @@ def clean(text):
     t = unicodedata.normalize("NFKC", text or "").upper()
     t = re.sub(r"[\uFE0F\u20E3\u200B-\u200F*_`~]", "", t)
     t = re.sub(r"[\u2010-\u2015\u2212]", "-", t)
+    t = re.sub(r"[\u2018\u2019\u02BC]", "'", t)
+    t = re.sub(r"\([^()\n]*PIPS?[^()\n]*\)", "", t)                 # TP1 4353 (+30 pips)
     t = re.sub(r"(?<=\d),(?=\d{3}(?!\d))", "", t)      # 4,350.5 -> 4350.5
     return "\n".join(re.sub(r"[ \t]+", " ", x).strip() for x in t.splitlines())
 
@@ -78,12 +88,18 @@ def cut_levels(t, label):
 def parse(text):
     """Signal, or None if this is not a signal. Raises Unclear if in doubt."""
     t = clean(text)
+    # advice lines without a price are not part of the signal
+    t = "\n".join(x for x in t.split("\n") if not (TIP.search(x) and not SIDE.search(x) and not re.search(r"\d{3}|\d\.\d", x)))
     sides = {"BUY" if s in ("BUY", "LONG") else "SELL"
              for s in re.findall(r"\b(BUY|SELL|LONG|SHORT)\b", t)}
     has_sl, has_tp = re.search(SL, t), re.search(TP, t)
-    if not sides or RESULT.search(t):
+    if not sides:
         return None
     symbol = find_symbol(t)
+    if RESULT.search(t):
+        if symbol and has_sl and has_tp:
+            raise Unclear("it looks like news about an older trade")
+        return None
     if not (has_sl or has_tp):
         if symbol:
             raise Unclear("no stop loss or take profit in the message")
@@ -94,6 +110,8 @@ def parse(text):
         raise Unclear("no symbol found")
     if not has_sl:
         raise Unclear("no stop loss")
+    if NOT_NOW.search(t) or any(SIDE.search(x) and MAYBE.search(x) for x in t.split("\n")):
+        raise Unclear("it does not say to trade now")
     side = sides.pop()
 
     tps, rest = cut_levels(t, TP)
