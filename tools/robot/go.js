@@ -1,0 +1,4 @@
+const {chromium}=require('playwright');const fs=require('fs');(async()=>{const b=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});const p=await b.newPage();p.on('pageerror',e=>console.log('ERR',e.message));p.on('console',m=>m.type()==='error'&&console.log(m.text()));await p.goto('http://127.0.0.1:9933/');await p.waitForFunction('window.ready',null,{timeout:60000});const s=async(n,...a)=>fs.writeFileSync(n,Buffer.from((await p.evaluate(a=>shot(...a),a)).split(',')[1],'base64'));
+await s('a.png','r',-.35,.08,1);await s('b.png','r',0,0,1);await s('c.png','r',.35,.1,.1);await s('t0.png','t',-.42,.12,1);await s('m0.png','m',.42,.12,1);
+if(process.argv[2]){fs.mkdirSync('f',{recursive:true});for(let y=0;y<17;y++)for(let x=0;x<5;x++)await s(`f/o_${x}_${y}.png`,'r',(y-8)*.0725,(x-2)*.115,1);for(let y=0;y<17;y++)await s(`f/c_${y}.png`,'r',(y-8)*.0725,.07,.1)}
+await b.close()})()

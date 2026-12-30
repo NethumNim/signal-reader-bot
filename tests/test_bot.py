@@ -94,4 +94,4 @@ def test_by_day(h):
     D=86400; t=1798000000
     mk=lambda i,p,when,m=0,e=1: N(position_id=i,magic=m,entry=e,comment='s1t1',profit=p,commission=0,swap=0,time=when)
     h.m.dl=[mk(1,0,t,MAGIC,0),mk(1,5,t+D),mk(2,0,t+D,MAGIC,0),mk(2,-3,t+D+9),mk(3,99,t)]
-    d=h.broker.by_day(); assert [x[1:] for x in d]==[[0.0,0,0],[2.0,1,1]] and d[0][0]<d[1][0]
+    d=h.broker.by_day(); assert [x[1:] for x in d]==[[0.0,0,0,0.0,0.0],[2.0,1,1,5.0,3.0]] and d[0][0]<d[1][0]

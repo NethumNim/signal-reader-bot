@@ -87,11 +87,11 @@ class Broker:
         return sorted(map(tuple, out.values()))
 
     def by_day(self, days=400):
-        """What the bot made or lost each day: [["2026-12-31", dollars, won, lost], ...], oldest first."""
+        """Each day: [["2026-12-31", total dollars, trades won, trades lost, dollars made, dollars lost], ...]."""
         out, trades = {}, {}
 
         def day(t):
-            return out.setdefault(datetime.fromtimestamp(t, timezone.utc).strftime("%Y-%m-%d"), [0.0, 0, 0])
+            return out.setdefault(datetime.fromtimestamp(t, timezone.utc).strftime("%Y-%m-%d"), [0.0, 0, 0, 0.0, 0.0])
         for d in self.deals(days):
             day(d.time)[0] += self.net(d)
             t = trades.setdefault(d.position_id, [0, 0.0])
@@ -99,8 +99,15 @@ class Broker:
         still_open = {p.ticket for p in self.ours()[0]}
         for ticket, (when, net) in trades.items():
             if ticket not in still_open:
-                day(when)[1 if net > 0 else 2] += 1
-        return [[k, round(v[0], 2), v[1], v[2]] for k, v in sorted(out.items())]
+                won = net > 0
+                day(when)[1 if won else 2] += 1
+                day(when)[3 if won else 4] += abs(net)
+        return [[k, round(v[0], 2), v[1], v[2], round(v[3], 2), round(v[4], 2)] for k, v in sorted(out.items())]
+
+    def split_today(self):
+        """[trades won, trades lost, dollars made, dollars lost] for trades that finished today."""
+        today = datetime.fromtimestamp(time.time() + 7200, timezone.utc).strftime("%Y-%m-%d")
+        return next((d[2:] for d in self.by_day(30) if d[0] == today), [0, 0, 0.0, 0.0])
 
     def open_risk(self, pos, orders):
         total = 0.0
@@ -132,7 +139,7 @@ class Broker:
         except Refused:
             risk = None
         return dict(mode="DEMO" if a.trade_mode == m.ACCOUNT_TRADE_MODE_DEMO else "REAL", login=a.login,
-                    balance=a.balance, today=self.today_net(int(time.time()) + 7200), risk=risk,
+                    balance=a.balance, today=self.today_net(int(time.time()) + 7200), risk=risk, split=self.split_today(),
                     trades=list(trades.values()), closed=[round(c[2], 2) for c in self.closed()][-12:])
 
     def plan(self, s):

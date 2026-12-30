@@ -1,19 +1,19 @@
 {
- "build": 17,
- "version": "A new glass look with a real 3D robot|Pages on the left, so no more scrolling|Profit and loss between any two dates|What you made or lost today|Search with Ctrl K, and Undo",
- "label": "1.17",
+ "build": 18,
+ "version": "A clean, professional look|A real 3D robot that looks at your mouse|Home shows what is happening right now|Made today and lost today, side by side|What is new opens at once",
+ "label": "1.18",
  "files": {
-  "BUILD": "4523540f1504cd17100c4835e85b7eefd49911580f8efff0599a8f283be6b9e3",
+  "BUILD": "4ec9599fc203d176a301536c2e091a19bc852759b255bd6818810a42c5fed14a",
   "README.txt": "ffa3ad44cdc092cb97abcd2b88eba840435a1f01683f7c580b6c0c818f044094",
   "bot.py": "15ac05c700c1f1d9c1c3d3659a0361c1652941b0e8f1978ce8a658f9024fed8a",
-  "broker.py": "21f3f62651cdf2ba518c7bdbdbda786cd25fcb6c04016d32e08da3f4b69360fa",
+  "broker.py": "4144007bd2ae3723d1621aaadfc0a92b01a97338971180a78ba4125d3a6add28",
   "core.py": "49f66e3c16fe499952ac908feb585ff985ad0815a4d829f81780304d6e71ded0",
-  "panel.html": "80539fb55a5e04c8923ecaa05f98e135b83c474ab588d169b0b1d72697718d1c",
+  "panel.html": "d5b5c5875668a4084104d9c608a7422ca4c10fa06a4714d7d689db62b12cdcac",
   "panel.py": "f41fc3d97cef5cfb486909586df9766c09d95dcfb6ed4c9ed5937ab16581e523",
   "requirements.txt": "3d7ec16f365dc09cf21506a1adffaf55836e555b852e92f37828cc3b924de5b8",
   "selftest.py": "454bcef9a1aed2b1162d76ed3b12fb6a4a3c64381ec99426ce20096d73ce1968",
   "settings.example.ini": "00ad55399c737e97213ab1520d22bc6107e1407ed5179f96f7ff3921bf27e907",
-  "setup_flow.py": "f740d4947d1402a009432c34f5ceafb21df741b561a6e0a9697389b633a1d0fa",
+  "setup_flow.py": "cb3b25e86be75e53207dd1187ca0616891f0b1cff1708502c0c30820f68e6ada",
   "signal_parser.py": "02a24df07dad09c37ae5cc3efce126e27797c14d1ccc293dced95114043711bd",
   "start.py": "016040b6db74d4e25f807d74b6ad1db96ee2c9eea4069f9887b4d30c77bc808d"
  }
