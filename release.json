@@ -1,21 +1,21 @@
 {
  "build": 19,
- "version": "New name: Signal Reader Bot by Dragora|You log in now, and the admin makes logins for friends|Setup is smooth and much faster|A signal posted twice is traded once|Goes on by itself after the internet drops|Fits small windows",
+ "version": "New name: Signal Reader Bot by Dragora|You log in now|Setup is smooth and much faster|A signal posted twice is traded once|Goes on by itself after the internet drops",
  "label": "1.19",
  "files": {
   "BUILD": "9400f1b21cb527d7fa3d3eabba93557a18ebe7a2ca4e471cfe5e4c5b4ca7f767",
   "README.txt": "44092b0cbdcd35698ad572d5c2cff5f431feec7fc3ffe649011cdb60d8d2c3a4",
-  "account.py": "8bbbfe8afb1a3d65f2578153fd68abac113f01cd655eb12ea7e585bb03bc72ae",
-  "bot.py": "2b408dd5f456481026a63bcbcb6d19ba352c64669ec944eaacf1d0abc8027cb0",
+  "account.py": "72c651e697c636d89e3acb9a985e629bcc148d0dbecb48fcead8b1a9d9464243",
+  "bot.py": "d2f632a2f8fdef70d4dcdd6bba3dcc12ae69a1fee4b24503c040ee681efe928e",
   "broker.py": "29b3a24dce7615314366bc086d5ab0f521e42d29ae49541c97afb9710adbf504",
   "core.py": "6948f6d4d9f163c22549dcde3925fa8243160544b45e28be68b8359cd29c84ae",
-  "panel.html": "7dc66b19b55471c87ae9e38ba2141a83b52bd2d0ebd45ead69d862f8030a5999",
-  "panel.py": "0b265b72526d67b993bccab9cdab46c25766fd6606cd7832a72bb763231d4beb",
+  "panel.html": "08e29bd751661b1871af34ffb2d56584d75c60c6e29596d2c310ea8e2b1b14ae",
+  "panel.py": "b3d8e518aa49d9de76b8c1210ee085fc1d991108347eac5a4fbe240752e85098",
   "requirements.txt": "9dc9977e73ff9a0c1db015b2a4b34a09be7f29ac4bcc56f8e07dc648ddd540ca",
   "selftest.py": "7c2408be46404080890ed0ab5573957ceb5c24b6692e6b4d842044459564f835",
   "settings.example.ini": "00ad55399c737e97213ab1520d22bc6107e1407ed5179f96f7ff3921bf27e907",
   "setup_flow.py": "0f85777b4a43588613b3987e3d459a174f305d6921dc5781da48da42425b86a2",
   "signal_parser.py": "02a24df07dad09c37ae5cc3efce126e27797c14d1ccc293dced95114043711bd",
-  "start.py": "7097426ea54e27cca360200dd7567aff9a75aa0498d937c820c8d39ff964b9e5"
+  "start.py": "6a9bc33a03faebbd1b0ec1995b519d98928debd813d68809369a622c7c56fc7c"
  }
 }

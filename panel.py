@@ -57,6 +57,23 @@ def mt5_number():
         return None
 
 
+def activity():
+    """What the login check tells the admin: trading or not, open trades, and the result of each day."""
+    d = {}
+    try:
+        s = json.loads((HERE / "status.json").read_text(encoding="utf-8"))
+        if trading_on() and time.time() - s.get("time", 0) < 30 and s.get("mode") in ("DEMO", "REAL") and not s.get("joining"):
+            d = {"mt5": s.get("login"), "trading": s["mode"], "open_trades": sum(not t.get("waiting") for t in s.get("trades", []))}
+    except (OSError, ValueError):
+        pass
+    try:
+        h = json.loads((HERE / "history.json").read_text(encoding="utf-8"))
+        d["history"] = {"login": h["login"], "mode": h["mode"], "days": h["days"]}
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    return d
+
+
 SAME_ACCOUNT = "Another bot is trading this same XM account. Only one bot may use an account, so this one is paused."
 
 

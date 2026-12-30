@@ -116,7 +116,9 @@ async def run():
                 s.update(mode="PROBLEM", error=str(e))
         elif ready.result():
             try:
-                s.update({**broker.overview(), "mode": "WATCH"})
+                now = broker.overview()
+                s.update({**now, "mode": "WATCH"})
+                save_history(now["login"], now["mode"], now["today"])     # open trades can still finish while paused
             except Exception:                   # MT5 was closed; the bot is only watching
                 pass
         if net["ok"] is None:

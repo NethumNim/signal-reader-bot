@@ -1,10 +1,12 @@
 """The login of the app. Logins are made by the admin and checked at dragora.lk, once a minute.
 
 Sent: username and password (only when logging in), a random number for this computer, the app's version,
-and the MT5 account number while trading (kept there only in scrambled form, so two bots can never
-trade the same account). Never sent: trades, money, Telegram messages, the Telegram login or the XM password.
+if the bot is trading and how many trades are open, the bot's profit and loss of each day (so the admin can
+help), and the MT5 account number (kept there only in scrambled form, so two bots can never trade the same
+account). Never sent: the balance, Telegram messages, the Telegram login or the XM password.
 
 Without internet the bot goes on for three days after the last good check. Open trades always keep their stop in MT5."""
+import hashlib
 import json
 import os
 import secrets
@@ -19,7 +21,7 @@ FILE = HERE / "account.json"
 SERVER = "https://www.dragora.lk/api/shop/reseller?app=signalbot"
 EVERY = 60
 GRACE = 3 * 86400
-ADMIN = ("list", "add", "active", "reset", "remove")
+ADMIN = ("list", "days", "add", "active", "reset", "remove")
 
 
 class NoServer(Exception):
@@ -101,13 +103,18 @@ class Account:
     def call(self, action, **data):
         return ask(action, token=self.d.get("token", ""), device=self.d["device"], version=self.version(), **data)
 
-    def check(self, mt5=None):
+    def check(self, mt5=None, trading="", open_trades=0, history=None):
         """'' = fine, 'out' = must log in again, 'conflict' = another bot trades this MT5 account."""
         if not self.d.get("token"):
             return "out"
-        used = self.d["token"]
+        used, data = self.d["token"], {"trading": trading, "open": open_trades}
+        if mt5:
+            data["mt5"] = mt5
+        mark = hashlib.sha256(json.dumps([self.d.get("user", {}).get("username"), history]).encode()).hexdigest() if history else None
+        if mark and mark != self.d.get("sent"):         # only when a day changed
+            data["history"] = history
         try:
-            r = self.call("check", **({"mt5": mt5} if mt5 else {}))
+            r = self.call("check", **data)
         except NoServer:
             if self.ok:
                 return ""
@@ -123,6 +130,8 @@ class Account:
         with self.lock:
             if self.d.get("token") == used:
                 self.d.update(user=r["user"], checked=time.time())
+                if mark:
+                    self.d["sent"] = mark
                 self.save()
         return "conflict" if r.get("conflict") else ""
 

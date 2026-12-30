@@ -110,7 +110,7 @@ def watch_login():
         try:
             if not ACCOUNT.d.get("token"):
                 continue
-            r = ACCOUNT.check(panel.mt5_number() if panel.trading_on() else None)
+            r = ACCOUNT.check(**panel.activity())
             if r == "conflict" and panel.trading_on():
                 panel.STOPPED["text"] = panel.SAME_ACCOUNT
                 say("Trading paused: another bot uses this MT5 account.")
