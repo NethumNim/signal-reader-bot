@@ -202,7 +202,7 @@ def main():
         return
     if not again:
         panel.open_window()
-    threading.Thread(target=setup_flow.desktop_icon, daemon=True).start()
+    threading.Thread(target=setup_flow.desktop_icon, args=(True,), daemon=True).start()
     threading.Thread(target=watch_github, daemon=True).start()
     trial_until, build, renew = 0, None, False
     while True:

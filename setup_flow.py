@@ -81,10 +81,10 @@ def safe_home():
     return new
 
 
-def desktop_icon(ask=False):
-    """Puts the robot on the desktop. By itself only once; the button does it again. True if it worked."""
+def desktop_icon(again=False):
+    """Puts the robot on the desktop. With again=True also when it was made before (every app start)."""
     done = HERE / "icon_made_2.txt"
-    if os.name != "nt" or (done.exists() and not ask):
+    if os.name != "nt" or (done.exists() and not again):
         return False
     script = ("$ErrorActionPreference='Stop';"
               "$f=Join-Path ([Environment]::GetFolderPath('Desktop')) 'Dragora Signal Reader Bot.lnk';"
