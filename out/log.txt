@@ -1,0 +1,36 @@
+﻿**********************
+Windows PowerShell transcript start
+Start time: 20261230234950
+Username: runnervm8z2it\runneradmin
+RunAs User: runnervm8z2it\runneradmin
+Configuration Name: 
+Machine: runnervm8z2it (Microsoft Windows NT 10.0.26100.0)
+Host Application: C:\Windows\System32\WindowsPowerShell\v1.0\powershell.EXE -command . 'D:\a\_temp\1ac5a173-7b80-477f-b71b-d2a3f1917a90.ps1'
+Process ID: 8688
+PSVersion: 5.1.26100.34029
+PSEdition: Desktop
+PSCompatibleVersions: 1.0, 2.0, 3.0, 4.0, 5.0, 5.1.26100.34029
+BuildVersion: 10.0.26100.34029
+CLRVersion: 4.0.30319.42000
+WSManStackVersion: 3.0
+PSRemotingProtocolVersion: 2.3
+SerializationVersion: 1.1.0.1
+**********************
+installed after 14 s
+"C:\Users\runneradmin\AppData\Local\Dragora Signal Reader Bot\runtime\pythonw.exe" "C:\Users\runneradmin\AppData\Local\Dragora Signal Reader Bot\start.py"
+{"running": false, "rows": [], "build": "16", "note": "", "update": "new", "run": "38fd4add", "next": {"build": 20, "label": "1.20"}, "checks": 1, "news": "", "setup": {"stage": "key", "mt5": {"open": false, "login": false, "demo": false, "algo": false, "balance": null}}, "on": false, "real": false, "logo": false}
+--- robot.log
+30 Dec 23:50:19 Follow the steps in the purple window.
+The robot is on your desktop. Double-click it next time.
+--- parts
+
+
+link: C:\Users\runneradmin\AppData\Local\Dragora Signal Reader Bot\runtime\pythonw.exe | "C:\Users\runneradmin\AppData\Local\Dragora Signal Reader Bot\start.py" | C:\Users\runneradmin\AppData\Local\Dragora Signal Reader Bot\robot.ico,0
+--- older copy moves in
+moved login: True; old still running: 0
+--- uninstall
+folder left: False; icon left: False
+**********************
+Windows PowerShell transcript end
+End time: 20261230235106
+**********************
