@@ -245,7 +245,7 @@ async def run():
 
     async def keep_learning():
         """Quietly, next to the trading: reads older messages and looks up what each signal did."""
-        await asyncio.sleep(60)
+        await asyncio.sleep(1)
         while True:
             try:
                 if not named:
@@ -268,7 +268,7 @@ async def run():
                         if i % 15 == 0:
                             fresh.set()
                         h.book.finish(*note)
-                        await asyncio.sleep(0.1)        # new signals always go first
+                        await asyncio.sleep(0.02)       # new signals always go first
                     h.book.progress = None
                     known = h.book.study()
                     print(f"Learning: {known} signals studied, skipping {h.book.bad or 'nothing'}", flush=True)
@@ -331,6 +331,10 @@ async def run():
 
     h.use_channel(chat)
     h.book.use_channel(chat)
+    try:
+        save_file("channels.json", h.book.channels())      # what is known already shows at once
+    except Exception as e:
+        print("Channels not shown yet:", repr(e), flush=True)
     tasks = [asyncio.create_task(wait_for_update())]
     while not (HERE / "stop.flag").exists():
         if ready.done():

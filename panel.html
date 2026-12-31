@@ -4255,7 +4255,7 @@ three/build/three.module.js:
 */
 </script>
 <script>
-const LABEL="1.26",TOKEN="__TOKEN__",$=i=>document.getElementById(i),el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
+const LABEL="1.27",TOKEN="__TOKEN__",$=i=>document.getElementById(i),el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
 const money=x=>(x<0?"-$":"$")+Math.abs(x).toFixed(2),signed=x=>(x>0?"+":"")+money(x),set=(i,t)=>{if($(i).textContent!==t)$(i).textContent=t}
 const NAMES={GOLD:"gold",XAUUSD:"gold",SILVER:"silver",XAGUSD:"silver",BTCUSD:"Bitcoin",ETHUSD:"Ethereum"}
 const nice=s=>{const k=s.replace(/(#|m#|micro)$/,"");return NAMES[k]||(/^[A-Z]{6}$/.test(k)?k.slice(0,3)+"/"+k.slice(3):s)}
@@ -4418,7 +4418,7 @@ function sumup(){const l=MK.learned,n=l?.line?.length||0;$("sum").hidden=n<2;if(
 /* what each channel would have made or lost */
 const CH={k:"",rule:{}},day3=t=>new Date(t*1000).toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"})
 function channels(){const l=MK.channels||[];if(viewing!=="channels")return;const k=JSON.stringify([l,CH.rule,$("chans").clientWidth]);if(k===CH.k)return;CH.k=k
- if(!l.length)return $("chans").replaceChildren(calmbox("Getting ready","The bot looks at your channel about a minute after it starts."))
+ if(!l.length)return $("chans").replaceChildren(calmbox("Opening your channel","This takes a few seconds."))
  $("chans").replaceChildren(...l.map(c=>{const d=el("article","chan "+(c.all.total>0?"good":c.all.total<0?"bad":"")),h=el("div","chead"),x=el("div");x.append(el("h3","",c.name),el("p","",c.first?`Checked from ${day3(c.first)} to ${c.now?"now":day3(c.last||c.first)}. ${c.signals} signals found.`:"No signals found yet."));h.append(x,el("span","chip "+(c.now?"ok":""),c.now?"You are here now":"Earlier channel"));d.append(h)
   if(c.looking||c.progress){const b=el("div","load"),i=el("i"),q=c.progress;i.style.width=(q?Math.max(4,q[0]/q[1]*100):4)+"%";b.append(i);d.append(el("p","sub",q?`Checking old signals with real prices: ${q[0]} of ${q[1]}`:"Reading the old messages. This takes a few minutes."),b)}
   if(c.trouble){const w=el("div","warnrow"),b=el("button","","Show me");b.onclick=()=>noread(c);w.append(el("span","",c.trouble.read?`I could read only ${c.trouble.read} of ${c.trouble.of} signals here.`:"I could not read any signals here."),b);d.append(w)}
@@ -4431,7 +4431,7 @@ function noread(c){const q=c.trouble,adm=S.account?.user?.role==="admin",say=q.r
  $("nrcopy").textContent="Copy the examples";$("nrcopy").onclick=async()=>{const x=[`Signal Reader Bot cannot read this Telegram channel well: ${c.name}`,q.of?`Understood: ${q.read} of ${q.of}`:"Understood: none",`Main reason: ${q.why}`,...q.samples.map((s,i)=>`\nExample ${i+1}:\n${s}`)].join("\n");try{await navigator.clipboard.writeText(x);$("nrcopy").textContent="Copied"}catch{$("nrcopy").textContent="Could not copy"}};$("nrno").onclick=()=>$("noread").close();if(!$("noread").open)$("noread").showModal()}
 function warnread(){const c=(MK.channels||[]).find(c=>c.now&&c.trouble);if(!c||document.querySelector("dialog[open]")||!$("wiz").hidden||!$("up").hidden||!$("tour").hidden)return;const k="noread"+c.id,v=String(Math.round(c.trouble.read/Math.max(1,c.trouble.of)*4))+(c.trouble.of?"":"n");try{if(localStorage.getItem(k)===v)return;localStorage.setItem(k,v)}catch{if(warnread.k===k)return;warnread.k=k}noread(c)}
 async function pictures(){try{const r=await fetch("/market");if(r.ok)MK=await r.json()}catch{}if(S.rows){golden();sumup();feed(S.rows);channels();warnread()}}
-pictures();setInterval(()=>{if(!document.hidden)pictures()},10000);addEventListener("resize",()=>{goldKey="";sumup.k="";rowsKey+=" ";S.rows&&pictures()})
+pictures();setInterval(()=>{if(!document.hidden&&(!(MK.channels||[]).length||MK.channels[0].looking||MK.channels[0].progress||++pictures.n%8===0))pictures()},1200);pictures.n=0;addEventListener("resize",()=>{goldKey="";sumup.k="";rowsKey+=" ";S.rows&&pictures()})
 
 let seen="",flew=0,from=0
 const GO='<svg viewBox="0 0 34 24" aria-hidden="true"><path d="M3 12h26M20 3l9 9-9 9" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>'
