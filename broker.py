@@ -211,10 +211,14 @@ class Broker:
             raise Refused("cannot work out the risk")
         return info, otype, price, tps, -one * len(tps), tick
 
+    def practice(self):
+        a = self.mt5.account_info()
+        return a is not None and a.trade_mode == self.mt5.ACCOUNT_TRADE_MODE_DEMO
+
     def limits(self):
         """Most dollars to lose on (one signal, one day). Practice money has its own, wider limits."""
-        c, a = self.cfg, self.mt5.account_info()
-        if a is not None and a.trade_mode == self.mt5.ACCOUNT_TRADE_MODE_DEMO:
+        c = self.cfg
+        if self.practice():
             return (getattr(c, "practice_loss_per_signal", c.max_loss_per_signal),
                     getattr(c, "practice_loss_per_day", c.max_loss_per_day))
         return c.max_loss_per_signal, c.max_loss_per_day

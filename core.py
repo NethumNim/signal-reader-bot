@@ -40,7 +40,7 @@ def load_config(path=HERE / "settings.ini"):
 
 class Handler:
     def __init__(self, broker, cfg, db=HERE / "bot.db", log=HERE / "messages.csv"):
-        self.broker, self.cfg, self.log = broker, cfg, Path(log)
+        self.broker, self.cfg, self.log, self.book = broker, cfg, Path(log), None
         self.db = sqlite3.connect(db)
         self.db.executescript("""
             CREATE TABLE IF NOT EXISTS done(msg INTEGER PRIMARY KEY);
@@ -94,6 +94,14 @@ class Handler:
         self.write(msg_id, text, note or "not a signal")
         return note
 
+    def usually_loses(self, s):
+        """What the bot learned by itself (learn.py). For now only used with practice money."""
+        try:
+            return bool(self.book and self.broker.practice() and self.book.expects_loss(s))
+        except Exception as e:                  # learning must never stop a trade by accident
+            print("Learning was not used:", repr(e), flush=True)
+            return False
+
     def _handle(self, msg_id, text, age, reply_to, edited):
         tickets = {t for t, in self.db.execute("SELECT ticket FROM tickets WHERE msg=?", (reply_to,))}
         if tickets and not edited:
@@ -115,6 +123,8 @@ class Handler:
         what = f"{s.side} {s.symbol} entry {s.entry or 'now'} SL {s.sl} TP {s.tps[:self.cfg.use_take_profits]}"
         if not self.cfg.place_trades:
             return "READ OK (watch only, no trade): " + what
+        if self.usually_loses(s):
+            raise Refused("the bot has learned that signals like this usually lose")
         same = f"{s.side} {s.symbol} {s.sl} {s.tps[:self.cfg.use_take_profits]}"
         if self.db.execute("SELECT 1 FROM traded WHERE signal=? AND time>?",
                            (same, time.time() - SAME_SIGNAL_HOURS * 3600)).fetchone():

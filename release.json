@@ -1,21 +1,22 @@
 {
- "build": 22,
- "version": "Reads the VIP channel signals correctly|Follows their close and cancel messages|Wider limits for practice money only",
- "label": "1.22",
+ "build": 23,
+ "version": "Studies every signal by itself|Skips signals only with strong proof that they lose|Practice money only for now",
+ "label": "1.23",
  "files": {
-  "BUILD": "785f3ec7eb32f30b90cd0fcf3657d388b5ff4297f2f9716ff66e9b69c05ddd09",
+  "BUILD": "535fa30d7e25dd8a49f1536779734ec8286108d115da5045d77f3b4185d8f790",
   "README.txt": "44092b0cbdcd35698ad572d5c2cff5f431feec7fc3ffe649011cdb60d8d2c3a4",
   "account.py": "004671f7e7c7daac7918908f29a134f11df6d503421be317eeb7fa5017d95fdb",
-  "bot.py": "7b55d8c53a9bcb70aee0642920f63d54e76b7df4d9b1d6caf21769e59c03dbb6",
-  "broker.py": "ad28b8ceab4f72fd3ec6077612c8fd9e3f2e1afa59f9de90f7a8d4db67dbbbce",
-  "core.py": "3559d6584260a432a2e69adeeed39c12016926fd5742b9f1f4255d1f0ee5e539",
-  "panel.html": "16da2e30cf6457de65b4938814decabef845fb3ee85ab932f7e7911bd29a918d",
+  "bot.py": "f74c8dcb88e1dc088acbb8241a486a3fe4af10c86b635e0d97b20f19de3c7f75",
+  "broker.py": "47a59856de43f9f89579a7b24f666369838006dff6ef4463260281de1626e3a1",
+  "core.py": "64bf5679089fbaca850d7a195267150b7064b03f471384988c7e1005617d10ba",
+  "learn.py": "0ac00b9070ec7a6f510e74fd0764beac2586701fe8ecb68b5e796b67aae3405b",
+  "panel.html": "d2fe2beba095c25d3463ef35861fa0dbdd7a49ef3599c8270141719bf52957e5",
   "panel.py": "56d1e80052342ea0bed32cddae5ed0817638261a82bb4c1947e601c0402507d5",
   "requirements.txt": "9dc9977e73ff9a0c1db015b2a4b34a09be7f29ac4bcc56f8e07dc648ddd540ca",
   "selftest.py": "7c2408be46404080890ed0ab5573957ceb5c24b6692e6b4d842044459564f835",
   "settings.example.ini": "abdefb638ba057907350cde33677be6042f04fca8aff1cca416c6810177188d2",
   "setup_flow.py": "0f85777b4a43588613b3987e3d459a174f305d6921dc5781da48da42425b86a2",
   "signal_parser.py": "f0acaa5fb151edf9fdd406ed3feecb0510492b5d1d5a8d08c2d5253f4cef7673",
-  "start.py": "46005f40ae48efed531794f5fbc8e425771e0d6db80af296bb78fb3ae938c920"
+  "start.py": "629bcb9550614e5b9a83dd73cac518405e008fd643614d152bc24ec55b5565ab"
  }
 }

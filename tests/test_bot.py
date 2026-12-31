@@ -217,3 +217,57 @@ def test_waiting_order_removed_when_target_was_reached_without_us(h):
     h.m.bid,h.m.ask=4351.8,4352; assert 'WAITING' in h.handle(1,SIG,2)
     seen=[]; h.broker.manage=lambda tickets,cmd: seen.append((len(tickets),cmd)) or "cancelled 1"
     assert "cancelled" in h.handle(2,NEWSMSG[2][0]+END,2,1) and seen==[(2,"CANCEL")]
+
+# --- learning by itself (learn.py) ---
+import learn, random
+from learn import Book, outcome, losing_kinds
+from broker import mt5_time
+def bars(t0,*ohlc): return [dict(time=t0-t0%60+60*(i+1),open=o,high=hi,low=lo,close=cl,spread=0) for i,(o,hi,lo,cl) in enumerate(ohlc)]
+BUY=parse("GOLD Buy Now 4350-4346\nTP 4360\nTP 4366\nTP 4390\nSL 4340"); SELL=parse("GOLD Sell Now 4350-4354\nTP 4340\nTP 4334\nSL 4360")
+T0=1_800_000_000
+@pytest.mark.parametrize('s,b,orders,want',[
+ (BUY,[(4350,4351,4349,4351),(4351,4361,4350,4360),(4360,4367,4359,4366)],(),1.3),      # both targets
+ (BUY,[(4350,4361,4349,4360),(4360,4360,4339,4340)],(),0.0),                            # target 1, then the stop
+ (BUY,[(4350,4351,4339,4340)],(),-1.0),
+ (BUY,[(4350,4367,4339,4340)],(),-1.0),                                                 # not sure which came first: a loss
+ (SELL,[(4350,4351,4339,4340),(4340,4341,4333,4334)],(),1.3),
+ (SELL,[(4350,4361,4349,4360)],(),-1.0),
+ (BUY,[(4350,4351,4349,4351),(4351,4352,4350,4352),(4355,4356,4354,4355)],[(T0+150,"CLOSE")],0.5),
+ (BUY,[(4350,4351,4349,4351),(4355,4356,4354,4355),(4355,4356,4345,4346)],[(T0+90,"BREAKEVEN")],0.0)])
+def test_outcome(s,b,orders,want):
+    st,r,_=outcome(s,T0,bars(T0,*b),.01,orders); assert st=="done" and r==pytest.approx(want)
+def test_outcome_not_traded_or_open():
+    assert outcome(BUY,T0,[],.01)[0]=="open"
+    assert outcome(BUY,T0,bars(T0,(4350,4351,4349,4350)),.01)[0]=="open"
+    assert outcome(BUY,T0,bars(T0,(4361,4362,4360,4361)),.01)[0]=="none"
+    up=bars(T0,(4355,4356,4354,4355),(4355,4356,4349,4350),(4350,4370,4350,4370))
+    assert outcome(BUY,T0,up,.01)[:2]==("done",pytest.approx(1.3))                      # waited at 4350, then won
+    assert outcome(BUY,T0,up,.01,[(T0+100,"CANCEL")])[0]=="none"
+def rowset(mean,n,seed=3,side="BUY"):
+    g=random.Random(seed); return [(dict(side=side,part="Asia",trend=None,before=None,stop="big"),g.gauss(mean,1)) for _ in range(n)]
+def test_needs_strong_proof():
+    assert losing_kinds(rowset(-.6,60))==[]                                             # clear, but too few
+    assert ("side","BUY") in losing_kinds(rowset(-.6,200))
+    assert losing_kinds(rowset(.1,400))==[] and losing_kinds(rowset(-.05,150))==[]
+    assert losing_kinds(rowset(-.6,200)+rowset(.5,40,4))==[]                            # it got better: trade again
+def book(h,tmp_path,mean,n=200):
+    b=Book(h.broker,h.cfg,tmp_path/'learn'); b.use_channel(5); g=random.Random(1); h.broker.mt5.TIMEFRAME_M1=1; h.broker.mt5.copy_rates_range=lambda *a:None
+    for i in range(n):
+        b.see(i+1,RRSIG,time.time()-864000+i*3600); b.db.execute("UPDATE notes SET state='done',size=.002,trend='with',result=?,ended=? WHERE msg=?",(g.gauss(mean,1),mt5_time()-800000+i*3600,i+1))
+    b.db.commit(); b.study(); h.book=b; return b
+def test_skips_only_what_loses(h,tmp_path):
+    book(h,tmp_path,-.7); assert "learned" in h.handle(9001,SIG,2) and not h.m.sent
+def test_good_signals_are_never_skipped(h,tmp_path):
+    b=book(h,tmp_path,.2); assert b.bad==[] and "OPENED" in h.handle(9001,SIG,2)
+def test_learning_not_used_on_real_money(h,tmp_path):
+    book(h,tmp_path,-.7); h.m.demo=2; h.cfg.real_account=77; assert "OPENED" in h.handle(9001,SIG,2)
+def test_learning_mistake_never_stops_a_trade(h,tmp_path):
+    b=book(h,tmp_path,-.7); b.expects_loss=lambda s:1/0; assert "OPENED" in h.handle(9001,SIG,2)
+def test_book_from_messages(h,tmp_path):
+    b=Book(h.broker,h.cfg,tmp_path/'learn2'); b.use_channel(7); when=time.time()-7200; start=int(mt5_time(when))
+    b.see(1,RRSIG,when); b.see(1,RRSIG,when); b.see(2,"nice day",when); b.see(3,"CLOSE NOW\nXAUUSD BUY",when+180,1)
+    allb=bars(start,*[(4350.5,4351,4349,4350.5)]*3,*[(4355.5,4356,4355,4355.5)]*60)
+    h.broker.mt5.TIMEFRAME_M1=1; h.broker.mt5.copy_rates_range=lambda n,tf,a,z:[x for x in allb if a<=x["time"]<=z]
+    si=h.m.symbol_info; h.m.symbol_info=lambda n:(lambda i:i and N(**vars(i),point=.01))(si(n))
+    assert len(b.unfinished())==1; b.finish(*b.unfinished()[0]); st,r=b.db.execute("SELECT state,result FROM notes").fetchone()
+    assert st=="done" and 0<r<1 and b.study()==1 and b.unfinished()==[]

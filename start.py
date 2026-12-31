@@ -27,7 +27,7 @@ READY = INCOMING / "READY.json"         # written last: {"build": 3, "version": 
 BAD = HERE / "bad_builds.txt"           # builds that failed here, never tried again
 ALLOWED = {"bot.py", "broker.py", "core.py", "signal_parser.py", "selftest.py", "start.py",
            "requirements.txt", "settings.example.ini", "README.txt", "BUILD", "panel.py", "panel.html", "setup_flow.py",
-           "account.py", "dragora-logo.png"}
+           "account.py", "learn.py", "dragora-logo.png"}
 NEW = re.compile(r"[A-Za-z0-9_-]+\.(py|html|png|ico)")      # new parts a later version may add
 EVERY = 20                              # look on GitHub every 20 seconds
 SEEN = {"commit": ""}

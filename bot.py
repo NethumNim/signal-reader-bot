@@ -14,6 +14,7 @@ from telethon.errors import AuthKeyError, ChannelInvalidError, ChannelPrivateErr
 
 from broker import Broker, Refused, mt5_time
 from core import HERE, Handler, load_config
+from learn import Book
 from signal_parser import Unclear, parse, parse_command
 from setup_flow import LOGIN, forget_channel, read_login
 
@@ -61,6 +62,7 @@ async def run():
         print("WATCH ONLY: signals are read, no trades are placed.")
     ready = asyncio.create_task(asyncio.to_thread(open_mt5))        # at the same time as Telegram
     h = Handler(broker, cfg)
+    h.book = Book(broker, cfg)
     c, chat = client()
     net = {"ok": None}                          # None = still starting, False = no internet
     clock = {"at": time.time(), "tick": time.monotonic()}       # Telegram's time, and when we asked
@@ -226,6 +228,29 @@ async def run():
             except Exception as e:
                 print("Could not read the channel again:", repr(e), flush=True)
 
+    async def keep_learning():
+        """Quietly, next to the trading: reads older messages and looks up what each signal did."""
+        await asyncio.sleep(60)
+        while True:
+            try:
+                last = h.book.last()
+                newest = 0
+                async for m in c.iter_messages(chat, limit=5000, min_id=max(0, last - 20), wait_time=2):
+                    newest = max(newest, m.id)
+                    if m.message and await may_post(m):
+                        h.book.see(m.id, m.message, m.date.timestamp(), m.reply_to_msg_id)
+                if newest:
+                    h.book.read_until(max(newest, last))
+                if mt5.terminal_info() is not None:
+                    for note in h.book.unfinished():
+                        h.book.finish(*note)
+                        await asyncio.sleep(0.1)        # new signals always go first
+                    known = h.book.study()
+                    print(f"Learning: {known} signals studied, skipping {h.book.bad or 'nothing'}", flush=True)
+            except Exception as e:
+                print("Learning paused:", repr(e), flush=True)
+            await asyncio.sleep(3600)
+
     async def set_clock():
         """A wrong clock on this computer must not make new signals look old."""
         try:
@@ -262,6 +287,7 @@ async def run():
             raise Refused("the signal channel was not found, pick it again")
 
     h.use_channel(chat)
+    h.book.use_channel(chat)
     tasks = [asyncio.create_task(wait_for_update())]
     while not (HERE / "stop.flag").exists():
         if ready.done():
@@ -293,6 +319,7 @@ async def run():
     v = "version " + (HERE / "BUILD").read_text().strip()
     print(f"Running ({v}). Keep this window and MT5 open. Press Ctrl+C to stop.", flush=True)
     tasks.append(asyncio.create_task(keep_reading()))
+    tasks.append(asyncio.create_task(keep_learning()))
     await c.run_until_disconnected()
     for t in tasks:
         t.cancel()
