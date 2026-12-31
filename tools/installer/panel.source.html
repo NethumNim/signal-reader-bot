@@ -394,6 +394,7 @@ function plain(r){let m
  if(/^SKIPPED/.test(r))return{k:"skip",t:"Skipped, not clear",d:"The bot does not guess. Reason: "+r.split(": ").slice(1).join(": ")+"."}
  if(/^NOT TRADED/.test(r)){for(const[x,t,d]of WHY)if(m=r.match(x))return{k:"skip",t,d:d(m)};return{k:"skip",t:"Not traded",d:fix(r.slice(12))}}
  if(m=r.match(/^(CLOSE|CANCEL|BREAKEVEN): (.*)/))return{k:"read",t:{CLOSE:"The channel said close",CANCEL:"The channel said cancel",BREAKEVEN:"The channel said protect the trade"}[m[1]],d:cap(m[2])+"."}
+ if(r==="FOUND")return{k:"skip",t:"Not traded",d:"The bot found this signal later, when it read the older messages. It was too late to trade it."}
  if(/^CHECK/.test(r))return{k:"read",t:"Changed by the channel",d:"You do not need to do anything."}
  return{k:"bad",t:"Something went wrong",d:"Open MT5 and check your trades. Details: "+r.replace(/^ERROR, check MT5 yourself: /,"")}}
 const ICON={ok:"m5 13 5 5L20 7",read:"M3 12s3-6 9-6 9 6 9 6-3 6-9 6-9-6-9-6Zm9-1v2",skip:"M12 6v8m0 4v.1",bad:"M7 7l10 10M17 7 7 17"}
@@ -482,6 +483,7 @@ const item=r=>MK.learned?.items?.[r.id],when=r=>{const i=item(r);return i?i.at*1
 /* one card for each signal, newest on top */
 function cards(rows){const by=new Map,out=[];for(const r of rows){const chk=/^CHECK/.test(r.result);if(!r.sig){if(!/^(CANCEL|CHECK)/.test(r.result))out.push(r);continue}const b=by.get(r.id);if(!b){const c={...r,edited:r.edited||chk&&/later|edited/.test(r.result)};by.set(r.id,c);out.push(c);continue}
  const took=x=>/^(OPENED|WAITING)/.test(x.result),e=b.edited||chk;if(took(r)&&!took(b)||/^CHECK/.test(b.result))Object.assign(b,r);b.edited=e}
+ for(const[id,i]of Object.entries(MK.learned?.items||{}))if(i.sig&&!by.has(id)){const g=i.sig;out.push({id,at:i.at,time:"",message:"",sig:g,result:S.mine?.[id]?`OPENED: ${g.side} ${g.symbol}, SL ${g.sl}, TP ${g.goals.join(" and ")}, about the limit at risk`:"FOUND"})}
  return out.map((r,i)=>[when(r),i,r]).sort((a,b)=>b[0]-a[0]||a[1]-b[1]).map(x=>x[2])}
 const PART={goal:"Hit",stop:"Stopped",closed:"Closed"},parts=r=>Object.entries(S.mine?.[r.id]||{}).sort((a,b)=>a[0]-b[0])
 const LK={timeZone:"Asia/Colombo"},clock=t=>new Date(t).toLocaleTimeString("en-GB",{...LK,hour:"2-digit",minute:"2-digit"}),day0=t=>new Date(t).toLocaleDateString("en-GB",LK),stamp=t=>(day0(t)===day0(Date.now())?"Today":day0(t)===day0(Date.now()-864e5)?"Yesterday":new Date(t).toLocaleDateString("en-GB",{...LK,day:"numeric",month:"short"}))+", "+clock(t)
@@ -502,7 +504,7 @@ function inside(r,g,q){const d=el("div","in2"),y=el("div","why");y.append(icon(q
  const m=MK.market,i=item(r),t0=when(r)/1000
  if(m&&m.symbol===g.symbol&&m.bars.length&&m.bars[0][0]<=t0&&t0<m.bars.at(-1)[0]+600){const c=el("div","chart"),last=m.bars.at(-1)[0]+300,to=Math.min(last,Math.max((i?.end||last)+1800,t0+5400)),s=g.start??g.goals[0];d.append(c);requestAnimationFrame(()=>chart(c,m.bars,{from:t0-3600,to,at:t0,zone:g,lines:[["Stop",g.sl,"#ff4d74"],["Start",g.start,"#d7dbe5"],["TP1",g.goals[0],"#1fe39b"],["TP2",g.goals[1],"#1fe39b"]].filter(l=>l[1]!=null)}))}
  const n=el("div","nums");for(const[a,b]of[["Start",g.start??"Now"],["Stop",g.sl],["TP1",g.goals[0]],["TP2",g.goals[1]??"None"]]){const x=el("div");x.append(el("small","",a),el("b","",String(b)));n.append(x)}d.append(n)
- const s=el("details","said");s.append(el("summary","","Read the message"),el("p","",r.message));d.append(s);return d}
+ if(!r.message)return d;const s=el("details","said");s.append(el("summary","","Read the message"),el("p","",r.message));d.append(s);return d}
 function signal(r,i,first){const g=r.sig,q=told(r),c=el("article","sig"),b=el("button"),w=el("div","who"),e=el("div","fin"),m=el("div","more2"),box=el("div");c.dataset.id=r.id
  w.append(el("b","",cap(g.side.toLowerCase())+" "+nice(g.symbol)),el("small","",stamp(when(r))));e.append(el("span","chip "+q.k,q.chip));if(q.res)e.append(el("em",q.c,q.res));b.append(way(g.side),w,ladder(g),e);if(q.parts){const s=el("div","tps");for(const[n,x]of parts(r)){const d=el("div",x.state==="done"?x.usd>=0?"up":"down":"");d.append(el("b","","TP"+n),el("span","",x.state==="done"?PART[x.how]+" at "+clock(x.end*1000):{open:"Running",waiting:"Waiting",none:"Never opened"}[x.state]),el("em","",x.usd==null?"$0.00":x.usd?signed(x.usd):"$0.00"));s.append(d)}b.append(s)}m.append(box);c.append(b,m)
  const fill=on=>{box.replaceChildren(...on?[inside(r,g,q)]:[])};b.onclick=()=>{const on=c.classList.toggle("open");b.setAttribute("aria-expanded",on);on?opened.add(r.id):opened.delete(r.id);if(on)fill(true);else setTimeout(()=>c.classList.contains("open")||fill(false),300)}
@@ -547,8 +549,8 @@ function golden(){stage();const m=MK.market,has=m&&m.bars.length>2;$("gold").hid
  const diff=p-b[0][1];set("gsym",cap(nice(m.symbol))+" now");set("gprice",pz(p,dig(p)));$("gmove").className=diff>0?"up":diff<0?"down":"";set("gmove",(diff>=0?"+":"-")+pz(Math.abs(diff),dig(p))+` in ${span} hours`);[...$("gspan").children].forEach(x=>x.setAttribute("aria-pressed",x.textContent===span+" h"))
  const marks=(S.rows||[]).filter(r=>r.sig&&r.sig.symbol===m.symbol&&when(r)/1000>=b[0][0]).slice(0,12).map(r=>{const t=when(r)/1000,n=b.reduce((a,q)=>Math.abs(q[0]-t)<Math.abs(a[0]-t)?q:a,b[0]);return{t:Math.min(t,to),p:r.sig.side==="BUY"?n[3]:n[2],side:r.sig.side,id:r.id,text:`${cap(r.sig.side.toLowerCase())} signal, ${clock(t*1000)}. ${told(r).chip}`}})
  chart($("gchart"),b.map((q,i)=>i===b.length-1?[q[0],q[1],Math.max(q[2],p),Math.min(q[3],p),p]:q),{from,to,now:p,marks})}
-function sumup(){const l=MK.learned,n=l?.line?.length||0;$("sum").hidden=n<2;if(n<2||viewing!=="signals"||!$("sumchart").clientWidth)return;const key=[n,l.line.at(-1)[1],$("sumchart").clientWidth].join();if(sumup.k===key)return;sumup.k=key
- const v=l.line.at(-1)[1];set("sumt",`If all ${n} finished signals were traded`);$("sumv").className=v>0?"up":v<0?"down":"";set("sumv",v?signed(v):"$0.00");set("sumc",`${l.won} won, ${l.lost} lost`)
+function sumup(){const l=MK.learned,n=l?.line?.length||0;$("sum").hidden=n<2;if(n<2||viewing!=="signals"||!$("sumchart").clientWidth)return;const key=[n,Object.values(l.items||{}).map(i=>i.state).join(),l.line.at(-1)[1],$("sumchart").clientWidth].join();if(sumup.k===key)return;sumup.k=key
+ const v=l.line.at(-1)[1];set("sumt",`What if every signal below was traded? This is not your money.`);$("sumv").className=v>0?"up":v<0?"down":"";set("sumv",v?signed(v):"$0.00");{const I=Object.values(l.items||{}),z=I.filter(i=>i.state==="none").length,o=I.filter(i=>i.state==="open").length,e=n-l.won-l.lost;set("sumc",[l.won+" won",l.lost+" lost",e?e+" at zero":"",z?z+" never opened":"",o?o+" still running":""].filter(Boolean).join(", "))}
  const pts=[[0,0,0,0,0,"Start",0],...l.line.map((q,i)=>[(i+1)*300,q[1],q[1],q[1],q[1],stamp(q[0]*1000),q[2]])];chart($("sumchart"),pts,{from:0,to:n*300,cash:true})}
 /* what each channel would have made or lost */
 const CH={k:"",rule:{}},day3=t=>new Date(t*1000).toLocaleDateString("en-GB",{...LK,day:"numeric",month:"short",year:"numeric"})

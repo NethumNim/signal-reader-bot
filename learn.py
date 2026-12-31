@@ -227,16 +227,21 @@ class Book:
     def picture(self):
         """For the app window: the newest signals and what they did, and all of them together."""
         since, = self.db.execute("SELECT value FROM facts WHERE name='since'").fetchone()
-        rows = self.db.execute("SELECT msg, time, state, usd, ended FROM notes WHERE chat=? AND time>=? ORDER BY msg",
-                               (self.chat, since)).fetchall()
+        rows = self.db.execute("SELECT msg, time, state, usd, ended, signal FROM notes WHERE chat=? AND time>=? ORDER BY msg",
+                               (self.chat, since)).fetchall()[-100:]      # the list and the box above it show the same ones
         done = [r for r in rows if r[2] == "done" and r[3] is not None]
         total, line = 0.0, []
         for r in done:
             total += r[3]
             line.append([int(r[1]), round(total, 2), r[3]])
-        return dict(line=line[-1500:], won=sum(r[3] > 0 for r in done), lost=sum(r[3] < 0 for r in done),
-                    items={str(m): dict(at=int(t), state=st, usd=usd, end=end and int(end - (mt5_time(t) - t)))
-                           for m, t, st, usd, end in rows[-60:]})
+
+        def prices(text):
+            s = json.loads(text)
+            start = s["entry"][1 if s["side"] == "BUY" else 0] if s.get("entry") else None
+            return dict(side=s["side"], symbol=s["symbol"], start=start, sl=s["sl"], goals=s["tps"][:2])
+        return dict(line=line, won=sum(r[3] > 0 for r in done), lost=sum(r[3] < 0 for r in done),
+                    items={str(m): dict(at=int(t), state=st, usd=usd, end=end and int(end - (mt5_time(t) - t)), sig=prices(sig))
+                           for m, t, st, usd, end, sig in rows})
 
     def report(self, chat):
         """What copying this channel would have made or lost, as far back as the bot could look."""

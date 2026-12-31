@@ -165,7 +165,7 @@ def state():
         s = dict(LAST["status"])
     s["running"] = time.time() - s.get("time", 0) < 20
     s["rows"] = message_rows()
-    s["mine"] = dict(list(saved("trades.json", {}).items())[-80:])
+    s["mine"] = dict(list(saved("trades.json", {}).items())[-100:])
     s["build"] = (HERE / "BUILD").read_text().strip()
     s["note"], s["update"], s["run"], s["next"] = NOTE["text"], NOTE["update"], RUN, NOTE["next"]
     s["checks"] = NOTE["checks"]
