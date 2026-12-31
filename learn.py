@@ -2,6 +2,7 @@
 and learns which kinds of signals lose. It can only make the bot trade LESS, never more or bigger."""
 import bisect
 import json
+import re
 import sqlite3
 import statistics
 import time
@@ -15,6 +16,10 @@ NEED = 100              # signals of one kind before the bot may have an opinion
 SURE = -2.8             # how clearly they must lose (about 1 in 400 by luck, for one kind)
 RECENT = 30             # the newest ones must lose too
 KEEP_DAYS = 10          # a trade still open after this is counted at the price of that moment
+# Reasons that mean "this channel writes its signals in a way I do not know". Other reasons are normal chat.
+NOT_READ = re.compile(r"no stop loss|no symbol|no take profit|not clear|not one clear|in pips|not in order|wrong side|"
+                      r"without an entry|not between|more than one symbol")
+RULE = 20               # the Channels page also shows the result with this limit per signal, in dollars
 KINDS = {"side": "BUY SELL", "part": "Asia London New-York", "trend": "with against", "stop": "small big",
          "before": "loss win"}
 
@@ -116,9 +121,29 @@ class Book:
             self.db.execute("UPDATE notes SET state='open', tries=0 WHERE state='done'")    # look them up again
             self.db.commit()
 
-    def use_channel(self, chat):
+        self.db.executescript("""
+            CREATE TABLE IF NOT EXISTS channels(chat INTEGER PRIMARY KEY, name TEXT, first REAL, seen INTEGER, pictures INTEGER);
+            CREATE TABLE IF NOT EXISTS unread(chat INTEGER, msg INTEGER, text TEXT, why TEXT, PRIMARY KEY(chat, msg));""")
+        if "risk" not in [c[1] for c in self.db.execute("PRAGMA table_info(notes)")]:       # new in build 26
+            self.db.execute("ALTER TABLE notes ADD COLUMN risk REAL")
+            self.db.execute("UPDATE notes SET risk=abs(usd/result) WHERE state='done' AND result<>0")
+            self.db.execute("UPDATE notes SET state='open', tries=0 WHERE risk IS NULL")
+        self.db.commit()
+        self.progress = None                                # (done, all) while many signals are being checked
+
+    def use_channel(self, chat, name=None):
         self.chat = chat
+        self.db.execute("INSERT OR IGNORE INTO channels VALUES(?,?,(SELECT min(time) FROM notes WHERE chat=?),0,0)",
+                        (chat, name or "Telegram channel", chat))
+        if name:
+            self.db.execute("UPDATE channels SET name=? WHERE chat=?", (name, chat))
+        self.db.commit()
         self.study()
+
+    def passed(self, when, picture=False):
+        """One older or new message went by. Remembers how far back the bot has looked."""
+        self.db.execute("UPDATE channels SET seen=seen+1, pictures=pictures+?, first=min(coalesce(first, ?), ?) WHERE chat=?",
+                        (int(picture), when, when, self.chat))
 
     def newest_symbol(self):
         r = self.db.execute("SELECT signal FROM notes WHERE chat=? ORDER BY msg DESC LIMIT 1", (self.chat,)).fetchone()
@@ -140,7 +165,12 @@ class Book:
             return self.db.commit()
         try:
             s = parse(text)
-        except Unclear:
+        except Unclear as e:
+            words, numbers = text.upper(), re.findall(r"\d{2,}(?:[.,]\d+)?", text)
+            if NOT_READ.search(str(e)) and len(text) < 500 and re.search(r"\b(BUY|SELL|LONG|SHORT)\b", words) and (
+                    len(numbers) > 1 or len(text) < 60):
+                self.db.execute("INSERT OR IGNORE INTO unread VALUES(?,?,?,?)", (self.chat, msg, text[:400], str(e)))
+                self.db.commit()
             return
         if s:
             self.db.execute("INSERT OR IGNORE INTO notes(chat, msg, time, signal, state, tries) VALUES(?,?,?,?,'open',0)",
@@ -185,13 +215,13 @@ class Book:
             state = "none" if tries >= 3 else "open"
         trend = self.direction(s, self.bars(info.name, start - 4 * 3600, start - 60)) if state == "done" else None
         near = s.entry[1 if s.side == "BUY" else 0] if s.entry else (s.tps[0] + s.sl) / 2
-        usd = None
-        if state == "done":                                 # in dollars, with the bot's own trade size
-            usd = self.broker.mt5.order_calc_profit(self.broker.mt5.ORDER_TYPE_BUY, info.name, self.cfg.lot * len(
-                s.tps[:self.cfg.use_take_profits]), near, s.sl)
-            usd = None if usd is None else round(result * abs(usd), 2)
-        self.db.execute("UPDATE notes SET state=?, tries=?, trend=?, size=?, result=?, ended=?, usd=? WHERE chat=? AND msg=?",
-                        (state, tries, trend, abs(near - s.sl) / near, result, end, usd, self.chat, msg))
+        # in dollars, with the bot's own trade size
+        risk = self.broker.mt5.order_calc_profit(self.broker.mt5.ORDER_TYPE_BUY, info.name, self.cfg.lot * len(
+            s.tps[:self.cfg.use_take_profits]), near, s.sl)
+        risk = None if risk is None else round(abs(risk), 2)
+        usd = round(result * risk, 2) if state == "done" and risk is not None else None
+        self.db.execute("UPDATE notes SET state=?, tries=?, trend=?, size=?, result=?, ended=?, usd=?, risk=? WHERE chat=? AND msg=?",
+                        (state, tries, trend, abs(near - s.sl) / near, result, end, usd, risk, self.chat, msg))
         self.db.commit()
 
     def picture(self):
@@ -207,6 +237,45 @@ class Book:
         return dict(line=line[-1500:], won=sum(r[3] > 0 for r in done), lost=sum(r[3] < 0 for r in done),
                     items={str(m): dict(at=int(t), state=st, usd=usd, end=end and int(end - (mt5_time(t) - t)))
                            for m, t, st, usd, end in rows[-60:]})
+
+    def report(self, chat):
+        """What copying this channel would have made or lost, as far back as the bot could look."""
+        name, first, seen, pictures = self.db.execute("SELECT name, first, seen, pictures FROM channels WHERE chat=?", (chat,)).fetchone()
+        rows = self.db.execute("SELECT time, state, usd, risk, ended FROM notes WHERE chat=? ORDER BY msg", (chat,)).fetchall()
+        done = sorted((r for r in rows if r[1] == "done" and r[2] is not None and r[3] is not None), key=lambda r: r[4] or 0)
+
+        def sums(part):
+            total = top = fall = 0.0
+            line = []
+            for r in part:
+                total += r[2]
+                top, fall = max(top, total), min(fall, total - max(top, total))
+                line.append([int(r[0]), round(total, 2)])
+            step = max(1, len(line) // 250)
+            line = [x for i, x in enumerate(line) if i % step == 0 or i == len(line) - 1]
+            return dict(total=round(total, 2), traded=len(part), won=sum(r[2] > 0 for r in part),
+                        lost=sum(r[2] < 0 for r in part), fall=round(fall, 2), line=line)
+
+        risks = [r[3] for r in rows if r[3]]
+        unread = self.db.execute("SELECT text, why FROM unread WHERE chat=? ORDER BY msg DESC LIMIT 200", (chat,)).fetchall()
+        trouble = None
+        if self.db.execute("SELECT 1 FROM read WHERE chat=?", (chat,)).fetchone():          # looked at everything once
+            tried = len(unread) + len(rows)
+            if len(unread) >= 3 and len(unread) >= 0.2 * tried:
+                why = [w for _, w in unread]
+                trouble = dict(read=len(rows), of=tried, why=max(set(why), key=why.count), samples=[t for t, _ in unread[:5]])
+            elif not rows and seen >= 30:
+                trouble = dict(read=0, of=0, why="the signals may be pictures" if pictures > seen / 4 else "no signals found", samples=[])
+        now = chat == self.chat
+        return dict(id=str(chat), name=name, now=now, first=first and int(first), last=int(rows[-1][0]) if rows else None,
+                    signals=len(rows), unopened=sum(r[1] == "none" for r in rows), limit=RULE, all=sums(done),
+                    rule=sums([r for r in done if r[3] <= RULE]), high=max(risks, default=None), low=min(risks, default=None),
+                    progress=self.progress if now else None, looking=now and not self.last(), trouble=trouble)
+
+    def channels(self):
+        ids = [c for c, in self.db.execute("SELECT chat FROM channels ORDER BY chat=? DESC, "
+                                           "(SELECT max(time) FROM notes n WHERE n.chat=channels.chat) DESC", (self.chat,))]
+        return [self.report(c) for c in ids]
 
     def study(self):
         """Decides again, from everything known today, which kinds lose. A kind that gets better is traded again."""

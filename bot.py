@@ -241,24 +241,35 @@ async def run():
             except Exception as e:
                 print("Could not read the channel again:", repr(e), flush=True)
 
+    named = []
+
     async def keep_learning():
         """Quietly, next to the trading: reads older messages and looks up what each signal did."""
         await asyncio.sleep(60)
         while True:
             try:
+                if not named:
+                    named.append(getattr(await c.get_entity(chat), "title", None))
+                    h.book.use_channel(chat, named[0])
                 last = h.book.last()
                 newest = 0
                 async for m in c.iter_messages(chat, limit=5000, min_id=max(0, last - 20), wait_time=2):
                     newest = max(newest, m.id)
+                    if m.id > last:
+                        h.book.passed(m.date.timestamp(), bool(getattr(m, "photo", None) and not m.message))
                     if m.message and await may_post(m):
                         h.book.see(m.id, m.message, m.date.timestamp(), m.reply_to_msg_id)
                 if newest:
                     h.book.read_until(max(newest, last))
                 if mt5.terminal_info() is not None:
-                    for note in h.book.unfinished():
+                    todo = h.book.unfinished()
+                    for i, note in enumerate(todo):
+                        h.book.progress = (i, len(todo)) if len(todo) > 10 else None
+                        if i % 15 == 0:
+                            fresh.set()
                         h.book.finish(*note)
                         await asyncio.sleep(0.1)        # new signals always go first
-                        fresh.set() if note[0] >= last - 5 else None
+                    h.book.progress = None
                     known = h.book.study()
                     print(f"Learning: {known} signals studied, skipping {h.book.bad or 'nothing'}", flush=True)
             except Exception as e:
@@ -273,6 +284,7 @@ async def run():
         if fresh.is_set():
             fresh.clear()
             save_file("learned.json", h.book.picture())
+            save_file("channels.json", h.book.channels())
         if time.time() < market["next"] or mt5.terminal_info() is None:
             return
         market["next"] = time.time() + 20

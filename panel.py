@@ -235,7 +235,8 @@ class Page(BaseHTTPRequestHandler):
         elif self.path == "/state":
             body, kind = json.dumps(state()).encode(), "application/json"
         elif self.path == "/market":
-            body = json.dumps(dict(market=saved("market.json", None), learned=saved("learned.json", None))).encode()
+            body = json.dumps(dict(market=saved("market.json", None), learned=saved("learned.json", None),
+                                   channels=saved("channels.json", []))).encode()
             kind = "application/json"
         elif self.path == "/dragora-logo.png" and (HERE / "dragora-logo.png").exists():
             body, kind = (HERE / "dragora-logo.png").read_bytes(), "image/png"

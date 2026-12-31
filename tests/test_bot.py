@@ -303,3 +303,28 @@ def test_real_limit_is_20_also_for_old_settings(tmp_path):
     c=load_config(old); assert (c.max_loss_per_signal,c.max_loss_per_day,c.real_account,c.practice_loss_per_signal)==(20,20,0,30)
     own=tmp_path/'own.ini'; own.write_text("[bot]\nmax_loss_per_signal = 5\n"); assert load_config(own).max_loss_per_signal==5
     now=tmp_path/'now.ini'; now.write_text("[bot]\nmax_loss_per_signal = 10\nlimits_version = 2\n"); assert load_config(now).max_loss_per_signal==10
+
+# --- channels page (build 26) ---
+def channel_book(h,tmp_path):
+    b=Book(h.broker,h.cfg,tmp_path/'ch'); b.use_channel(5,'First'); now=time.time()
+    for i,(usd,risk) in enumerate([(26,14),(-14,14),(-30,30),(40,28),(-6,6)]):
+        b.see(i+1,RRSIG,now-90000*(9-i)); b.db.execute("UPDATE notes SET state='done',result=?,usd=?,risk=?,ended=? WHERE msg=?",(usd/risk,usd,risk,i,i+1))
+    b.see(9,RRSIG,now); b.db.execute("UPDATE notes SET state='none' WHERE msg=9"); b.db.commit(); return b
+def test_channel_report(h,tmp_path):
+    b=channel_book(h,tmp_path); r=b.report(5)
+    assert (r['name'],r['signals'],r['unopened'],r['high'],r['low'],r['limit'])==('First',6,1,30,6,20)
+    assert (r['all']['total'],r['all']['won'],r['all']['lost'],r['all']['fall'])==(16,2,3,-44) and (r['rule']['total'],r['rule']['traded'])==(6,3)
+    assert r['trouble'] is None and r['looking']
+def test_old_channels_are_kept(h,tmp_path):
+    b=channel_book(h,tmp_path); b.use_channel(6,'Second'); b.use_channel(6,'Second, new name')
+    c=b.channels(); assert [(x['name'],x['now']) for x in c]==[('Second, new name',True),('First',False)] and c[1]['all']['total']==16
+def test_says_when_it_cannot_read(h,tmp_path):
+    b=Book(h.broker,h.cfg,tmp_path/'c2'); b.use_channel(7,'Odd'); 
+    for i in range(6): b.see(i+1,f"XAUUSD BUY NOW 43{i}5\nTp open",time.time())
+    b.see(50,"GOLD do not buy now 4350 sl 4340 tp 4360",time.time()); b.see(51,"We like gold this week and may buy it on Monday after the news, stay safe everyone",time.time())
+    assert b.report(7)['trouble'] is None                                       # not before everything was looked at once
+    b.read_until(60); t=b.report(7)['trouble']; assert (t['read'],t['of'],t['why'])==(0,6,'no stop loss') and len(t['samples'])==5
+    for i in range(30): b.see(100+i,RRSIG,time.time())
+    assert b.report(7)['trouble'] is None                                       # mostly read: fine
+    e=Book(h.broker,h.cfg,tmp_path/'c3'); e.use_channel(8,'Pics'); e.read_until(9); [e.passed(time.time(),i%2==0) for i in range(40)]
+    assert 'pictures' in e.report(8)['trouble']['why']
