@@ -64,6 +64,8 @@ async def run():
     h = Handler(broker, cfg)
     h.book = Book(broker, cfg)
     c, chat = client()
+    fresh = asyncio.Event()                     # something new for the pictures in the window
+    fresh.set()
     net = {"ok": None}                          # None = still starting, False = no internet
     clock = {"at": time.time(), "tick": time.monotonic()}       # Telegram's time, and when we asked
 
@@ -129,6 +131,7 @@ async def run():
         except Exception as x:      # never let one message stop the bot
             note = f"ERROR, check MT5 yourself: {x!r}"
         if note:
+            fresh.set()
             took = f"({max(0, age):.0f} s after the message, handled in {time.perf_counter() - began:.2f} s)"
             print(datetime.now().strftime("%d %b %H:%M:%S"), note, took, flush=True)
             if not (quiet and "too old" in note):
@@ -190,7 +193,17 @@ async def run():
             s["joining"] = True                 # the money is shown already, Telegram is next
         if net["ok"] is False:
             s.update(mode="PROBLEM", error="no internet")
+        try:
+            tick = mt5.symbol_info_tick(broker.symbol(h.book.newest_symbol()).name) if ready.done() else None
+            s["price"] = tick.bid if tick and tick.bid else None
+        except Exception:
+            pass
         save_file("status.json", s)
+        if ready.done():
+            try:
+                save_market()
+            except Exception as e:          # only a picture
+                print("Chart not refreshed:", repr(e), flush=True)
 
     async def wait_for_update():
         began, due, last = time.time(), 0, None
@@ -245,11 +258,29 @@ async def run():
                     for note in h.book.unfinished():
                         h.book.finish(*note)
                         await asyncio.sleep(0.1)        # new signals always go first
+                        fresh.set() if note[0] >= last - 5 else None
                     known = h.book.study()
                     print(f"Learning: {known} signals studied, skipping {h.book.bad or 'nothing'}", flush=True)
             except Exception as e:
                 print("Learning paused:", repr(e), flush=True)
-            await asyncio.sleep(3600)
+            fresh.set()
+            await asyncio.sleep(300)
+
+    market = {"next": 0}
+
+    def save_market():
+        """The price chart in the window: one day of gold (or what the last signal was about), and what signals did."""
+        if fresh.is_set():
+            fresh.clear()
+            save_file("learned.json", h.book.picture())
+        if time.time() < market["next"] or mt5.terminal_info() is None:
+            return
+        market["next"] = time.time() + 20
+        name = broker.symbol(h.book.newest_symbol()).name
+        r, shift = mt5.copy_rates_from_pos(name, mt5.TIMEFRAME_M5, 0, 288), mt5_time() - time.time()
+        if r is not None and len(r):
+            save_file("market.json", dict(symbol=h.book.newest_symbol(), bars=[
+                [int(b["time"] - shift)] + [round(float(b[k]), 5) for k in ("open", "high", "low", "close")] for b in r]))
 
     async def set_clock():
         """A wrong clock on this computer must not make new signals look old."""

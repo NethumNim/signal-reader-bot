@@ -107,10 +107,22 @@ class Book:
                 trend TEXT, size REAL, result REAL, ended REAL, PRIMARY KEY(chat, msg));
             CREATE TABLE IF NOT EXISTS orders(chat INTEGER, msg INTEGER, about INTEGER, time REAL, do TEXT, PRIMARY KEY(chat, msg));
             CREATE TABLE IF NOT EXISTS read(chat INTEGER PRIMARY KEY, last INTEGER);""")
+        self.db.execute("CREATE TABLE IF NOT EXISTS facts(name TEXT PRIMARY KEY, value REAL)")
+        midnight = time.mktime(time.localtime()[:3] + (0, 0, 0, 0, 0, -1))
+        self.db.execute("INSERT OR IGNORE INTO facts VALUES('since', ?)", (midnight,))      # the window starts fresh here
+        self.db.commit()
+        if "usd" not in [c[1] for c in self.db.execute("PRAGMA table_info(notes)")]:        # new in build 24
+            self.db.execute("ALTER TABLE notes ADD COLUMN usd REAL")
+            self.db.execute("UPDATE notes SET state='open', tries=0 WHERE state='done'")    # look them up again
+            self.db.commit()
 
     def use_channel(self, chat):
         self.chat = chat
         self.study()
+
+    def newest_symbol(self):
+        r = self.db.execute("SELECT signal FROM notes WHERE chat=? ORDER BY msg DESC LIMIT 1", (self.chat,)).fetchone()
+        return json.loads(r[0])["symbol"] if r else "GOLD"
 
     def last(self):
         r = self.db.execute("SELECT last FROM read WHERE chat=?", (self.chat,)).fetchone()
@@ -131,12 +143,12 @@ class Book:
         except Unclear:
             return
         if s:
-            self.db.execute("INSERT OR IGNORE INTO notes VALUES(?,?,?,?,'open',0,NULL,NULL,NULL,NULL)",
+            self.db.execute("INSERT OR IGNORE INTO notes(chat, msg, time, signal, state, tries) VALUES(?,?,?,?,'open',0)",
                             (self.chat, msg, when, json.dumps(vars(s))))
             self.db.commit()
 
     def unfinished(self):
-        return self.db.execute("SELECT msg, time, signal, tries FROM notes WHERE chat=? AND state='open' ORDER BY msg",
+        return self.db.execute("SELECT msg, time, signal, tries FROM notes WHERE chat=? AND state='open' ORDER BY msg DESC",
                                (self.chat,)).fetchall()
 
     def bars(self, name, start, end):
@@ -172,10 +184,29 @@ class Book:
             tries += 1
             state = "none" if tries >= 3 else "open"
         trend = self.direction(s, self.bars(info.name, start - 4 * 3600, start - 60)) if state == "done" else None
-        near = s.entry[0] if s.entry else (s.tps[0] + s.sl) / 2
-        self.db.execute("UPDATE notes SET state=?, tries=?, trend=?, size=?, result=?, ended=? WHERE chat=? AND msg=?",
-                        (state, tries, trend, abs(near - s.sl) / near, result, end, self.chat, msg))
+        near = s.entry[1 if s.side == "BUY" else 0] if s.entry else (s.tps[0] + s.sl) / 2
+        usd = None
+        if state == "done":                                 # in dollars, with the bot's own trade size
+            usd = self.broker.mt5.order_calc_profit(self.broker.mt5.ORDER_TYPE_BUY, info.name, self.cfg.lot * len(
+                s.tps[:self.cfg.use_take_profits]), near, s.sl)
+            usd = None if usd is None else round(result * abs(usd), 2)
+        self.db.execute("UPDATE notes SET state=?, tries=?, trend=?, size=?, result=?, ended=?, usd=? WHERE chat=? AND msg=?",
+                        (state, tries, trend, abs(near - s.sl) / near, result, end, usd, self.chat, msg))
         self.db.commit()
+
+    def picture(self):
+        """For the app window: the newest signals and what they did, and all of them together."""
+        since, = self.db.execute("SELECT value FROM facts WHERE name='since'").fetchone()
+        rows = self.db.execute("SELECT msg, time, state, usd, ended FROM notes WHERE chat=? AND time>=? ORDER BY msg",
+                               (self.chat, since)).fetchall()
+        done = [r for r in rows if r[2] == "done" and r[3] is not None]
+        total, line = 0.0, []
+        for r in done:
+            total += r[3]
+            line.append([int(r[1]), round(total, 2), r[3]])
+        return dict(line=line[-1500:], won=sum(r[3] > 0 for r in done), lost=sum(r[3] < 0 for r in done),
+                    items={str(m): dict(at=int(t), state=st, usd=usd, end=end and int(end - (mt5_time(t) - t)))
+                           for m, t, st, usd, end in rows[-60:]})
 
     def study(self):
         """Decides again, from everything known today, which kinds lose. A kind that gets better is traded again."""
@@ -210,7 +241,7 @@ class Book:
         if "before" in names:
             before = self.before(self.db.execute("SELECT ended, result FROM notes WHERE chat=? AND state='done' AND ended IS NOT "
                                                  "NULL ORDER BY ended, result", (self.chat,)).fetchall(), start)
-        near = s.entry[0] if s.entry else (s.tps[0] + s.sl) / 2
+        near = s.entry[1 if s.side == "BUY" else 0] if s.entry else (s.tps[0] + s.sl) / 2
         k = self.kind(s.side, time.time(), trend, abs(near - s.sl) / near, before)
         return any(k[n] == v for n, v in self.bad)
 

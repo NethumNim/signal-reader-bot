@@ -92,6 +92,11 @@ class Handler:
         except Refused as e:
             note = f"NOT TRADED: {e}"
         self.write(msg_id, text, note or "not a signal")
+        if self.book and not edited:
+            try:
+                self.book.see(msg_id, text, time.time() - max(0, age), reply_to)
+            except Exception as e:
+                print("Not noted for learning:", repr(e), flush=True)
         return note
 
     def usually_loses(self, s):

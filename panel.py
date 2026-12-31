@@ -14,6 +14,7 @@ from pathlib import Path
 
 from account import ACCOUNT, ADMIN, Denied, NoServer
 from setup_flow import SETUP, Problem, forget_channel
+from signal_parser import Unclear, parse
 
 HERE = Path(__file__).resolve().parent
 PORT = 8765
@@ -105,6 +106,30 @@ def account_action(action, d):
 LAST = {"status": {}, "rows": [], "size": None}
 
 
+def signal_of(text):
+    """The prices in a message, for the picture in the window."""
+    try:
+        s = parse(text)
+    except Unclear:
+        return None
+    if not s:
+        return None
+    start = s.entry[1 if s.side == "BUY" else 0] if s.entry else None
+    return dict(side=s.side, symbol=s.symbol, start=start, sl=s.sl, goals=s.tps[:2])
+
+
+def saved(name, empty):
+    """A small file the bot keeps for the window. Read again only when it changed."""
+    f = HERE / name
+    try:
+        at = f.stat().st_mtime_ns
+        if LAST.get(name, (0,))[0] != at:
+            LAST[name] = (at, json.loads(f.read_text(encoding="utf-8")))
+        return LAST[name][1]
+    except (OSError, ValueError):
+        return LAST[name][1] if name in LAST else empty
+
+
 def message_rows():
     """The newest messages. Reads only the end of the file, and only when it changed."""
     f = HERE / "messages.csv"
@@ -115,7 +140,7 @@ def message_rows():
         with f.open("rb") as h:
             h.seek(max(0, size - 600_000))
             text = h.read().decode("utf-8-sig" if size <= 600_000 else "utf-8", "replace")
-        rows = [{"time": r[0], "message": r[2][:400], "result": r[3]} for r in csv.reader(text.splitlines(keepends=True))
+        rows = [{"time": r[0], "id": r[1], "message": r[2][:400], "result": r[3], "sig": signal_of(r[2])} for r in csv.reader(text.splitlines(keepends=True))
                 if len(r) == 4 and re.match(r"\d{4}-\d\d-\d\d ", r[0]) and r[3] != "not a signal"]
         LAST.update(size=size, rows=rows[::-1][:40])
     except (OSError, csv.Error):
@@ -209,6 +234,9 @@ class Page(BaseHTTPRequestHandler):
             body, kind = (HERE / "panel.html").read_bytes().replace(b"__TOKEN__", TOKEN.encode()), "text/html; charset=utf-8"
         elif self.path == "/state":
             body, kind = json.dumps(state()).encode(), "application/json"
+        elif self.path == "/market":
+            body = json.dumps(dict(market=saved("market.json", None), learned=saved("learned.json", None))).encode()
+            kind = "application/json"
         elif self.path == "/dragora-logo.png" and (HERE / "dragora-logo.png").exists():
             body, kind = (HERE / "dragora-logo.png").read_bytes(), "image/png"
         else:

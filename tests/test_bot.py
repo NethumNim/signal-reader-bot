@@ -271,3 +271,28 @@ def test_book_from_messages(h,tmp_path):
     si=h.m.symbol_info; h.m.symbol_info=lambda n:(lambda i:i and N(**vars(i),point=.01))(si(n))
     assert len(b.unfinished())==1; b.finish(*b.unfinished()[0]); st,r=b.db.execute("SELECT state,result FROM notes").fetchone()
     assert st=="done" and 0<r<1 and b.study()==1 and b.unfinished()==[]
+
+# --- pictures for the window (build 24) ---
+def test_picture_and_old_database(h,tmp_path):
+    import sqlite3
+    f=tmp_path/'old'; d=sqlite3.connect(f)
+    d.executescript("""CREATE TABLE notes(chat INTEGER, msg INTEGER, time REAL, signal TEXT, state TEXT, tries INTEGER, trend TEXT, size REAL, result REAL, ended REAL, PRIMARY KEY(chat, msg));
+      CREATE TABLE orders(chat INTEGER, msg INTEGER, about INTEGER, time REAL, do TEXT, PRIMARY KEY(chat, msg));CREATE TABLE read(chat INTEGER PRIMARY KEY, last INTEGER);""")
+    now=time.time(); sig=__import__('json').dumps(vars(parse(RRSIG)))
+    d.execute("INSERT INTO notes VALUES(5,1,?,?, 'done',0,'with',.002,1.4,?)",(now-90000*3,sig,mt5_time(now)-1000)); d.execute("INSERT INTO notes VALUES(5,2,?,?, 'done',0,'with',.002,1.4,?)",(now-1,sig,mt5_time(now)-1000)); d.commit(); d.close()
+    b=Book(h.broker,h.cfg,f); b.use_channel(5)
+    assert len(b.unfinished())==2 and b.unfinished()[0][0]==2                        # looked up again for the dollars, newest first
+    allb=bars(int(mt5_time(now-1)),*[(4350.5,4351,4349,4350.5)],*[(4355,4368,4354,4366)]*9)
+    h.broker.mt5.TIMEFRAME_M1=1; h.broker.mt5.copy_rates_range=lambda n,tf,a,z:[x for x in allb if a<=x["time"]<=z+900]
+    si=h.m.symbol_info; h.m.symbol_info=lambda n:(lambda i:i and N(**vars(i),point=.01))(si(n))
+    b.finish(*b.unfinished()[0]); p=b.picture()
+    assert list(p["items"])==["2"] and p["items"]["2"]["state"]=="done" and 20<p["items"]["2"]["usd"]<30 and p["won"]==1 and len(p["line"])==1     # only from today
+    Book(h.broker,h.cfg,f).use_channel(5)                                            # opening it again changes nothing
+    assert b.db.execute("SELECT COUNT(*) FROM notes WHERE state='done'").fetchone()[0]==1 and b.newest_symbol()=="GOLD"
+def test_window_understands_signals():
+    import panel
+    s=panel.signal_of(RRSIG); assert s==dict(side="BUY",symbol="GOLD",start=4350.81,sl=4341.5,goals=[4360.81,4366.81])
+    assert panel.signal_of("good morning") is None and panel.signal_of("GOLD BUY now") is None
+def test_signal_is_noted_at_once(h,tmp_path):
+    b=Book(h.broker,h.cfg,tmp_path/'n'); b.use_channel(5); h.book=b; h.handle(9,SIG,90)
+    assert "9" in b.picture()["items"] and abs(b.picture()["items"]["9"]["at"]-(time.time()-90))<3
