@@ -9,6 +9,7 @@ import subprocess
 import threading
 import time
 import webbrowser
+from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -130,6 +131,14 @@ def saved(name, empty):
         return LAST[name][1] if name in LAST else empty
 
 
+def when(text):
+    """The clock of this computer as real time. The window shows everything in Sri Lanka time."""
+    try:
+        return datetime.fromisoformat(text).timestamp()
+    except ValueError:
+        return 0
+
+
 def message_rows():
     """The newest messages. Reads only the end of the file, and only when it changed."""
     f = HERE / "messages.csv"
@@ -140,9 +149,9 @@ def message_rows():
         with f.open("rb") as h:
             h.seek(max(0, size - 600_000))
             text = h.read().decode("utf-8-sig" if size <= 600_000 else "utf-8", "replace")
-        rows = [{"time": r[0], "id": r[1], "message": r[2][:400], "result": r[3], "sig": signal_of(r[2])} for r in csv.reader(text.splitlines(keepends=True))
+        rows = [{"time": r[0], "id": r[1], "at": when(r[0]), "message": r[2][:400], "result": r[3], "sig": signal_of(r[2])} for r in csv.reader(text.splitlines(keepends=True))
                 if len(r) == 4 and re.match(r"\d{4}-\d\d-\d\d ", r[0]) and r[3] != "not a signal"]
-        LAST.update(size=size, rows=rows[::-1][:40])
+        LAST.update(size=size, rows=rows[::-1][:80])
     except (OSError, csv.Error):
         pass
     return LAST["rows"]
@@ -156,6 +165,7 @@ def state():
         s = dict(LAST["status"])
     s["running"] = time.time() - s.get("time", 0) < 20
     s["rows"] = message_rows()
+    s["mine"] = dict(list(saved("trades.json", {}).items())[-80:])
     s["build"] = (HERE / "BUILD").read_text().strip()
     s["note"], s["update"], s["run"], s["next"] = NOTE["text"], NOTE["update"], RUN, NOTE["next"]
     s["checks"] = NOTE["checks"]

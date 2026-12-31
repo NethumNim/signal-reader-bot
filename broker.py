@@ -16,6 +16,19 @@ def mt5_time(t=None):
     return d.timestamp() + (10800 if last_sunday(3) <= d < last_sunday(10) else 7200)
 
 
+SRI_LANKA = timezone(timedelta(hours=5, minutes=30))
+
+
+def real_time(t):
+    """XM's clock back to real time."""
+    return t - (mt5_time(t - 7200) - (t - 7200))
+
+
+def day_of(t):
+    """The day in Sri Lanka of a time on XM's clock. Days in the app start at midnight in Sri Lanka."""
+    return datetime.fromtimestamp(real_time(t), SRI_LANKA).strftime("%Y-%m-%d")
+
+
 class Refused(Exception):
     pass
 
@@ -111,8 +124,8 @@ class Broker:
         return d.profit + d.commission + d.swap + getattr(d, "fee", 0)
 
     def today_net(self, server_time):
-        start = server_time - server_time % 86400
-        return sum(self.net(d) for d in self.deals(3) if d.time >= start)
+        today = day_of(server_time)
+        return sum(self.net(d) for d in self.deals(3) if day_of(d.time) == today)
 
     def today_loss(self, server_time):
         return max(0.0, -self.today_net(server_time))
@@ -129,12 +142,41 @@ class Broker:
                 t[1] = d.comment.rsplit("t", 1)[-1]
         return sorted(map(tuple, out.values()))
 
+    def results(self, sent=()):
+        """What became of every part of every signal: {message: {"1": {...}, "2": {...}}}, dollars from MT5 itself.
+        sent: (message, take profit number) of every order the bot placed."""
+        m, out = self.mt5, {}
+
+        def put(comment, x):
+            msg, _, n = comment.partition("t")
+            if msg[:1] == "s" and msg[1:].isdigit() and n in ("1", "2", "3"):
+                out.setdefault(msg[1:], {})[n] = x
+        pos, orders = self.ours()
+        still_open, deals = {p.ticket for p in pos}, {}
+        for d in self.deals():
+            deals.setdefault(d.position_id, []).append(d)
+        for ticket, ds in deals.items():
+            first = next((d for d in ds if d.entry == m.DEAL_ENTRY_IN), None)
+            if first and ticket not in still_open:
+                last = max(ds, key=lambda d: d.time)
+                how = {4: "stop", 5: "goal"}.get(getattr(last, "reason", None), "closed")
+                put(first.comment, dict(state="done", how=how, usd=round(sum(map(self.net, ds)), 2), side="SELL" if first.type % 2 else "BUY",
+                                        symbol=first.symbol, start=int(real_time(first.time)), end=int(real_time(last.time)),
+                                        opened=first.price, closed=last.price))
+        for p in pos:
+            put(p.comment, dict(state="open", usd=round(p.profit, 2)))
+        for o in orders:
+            put(o.comment, dict(state="waiting"))
+        for msg, n in sent:
+            out.setdefault(str(msg), {}).setdefault(str(n), dict(state="none"))
+        return out
+
     def by_day(self, days=400):
         """Each day: [["2026-12-31", total dollars, trades won, trades lost, dollars made, dollars lost], ...]."""
         out, trades = {}, {}
 
         def day(t):
-            return out.setdefault(datetime.fromtimestamp(t, timezone.utc).strftime("%Y-%m-%d"), [0.0, 0, 0, 0.0, 0.0])
+            return out.setdefault(day_of(t), [0.0, 0, 0, 0.0, 0.0])
         for d in self.deals(days):
             day(d.time)[0] += self.net(d)
             t = trades.setdefault(d.position_id, [0, 0.0])
@@ -149,7 +191,7 @@ class Broker:
 
     def split_today(self):
         """[trades won, trades lost, dollars made, dollars lost] for trades that finished today."""
-        today = datetime.fromtimestamp(mt5_time(), timezone.utc).strftime("%Y-%m-%d")
+        today = day_of(mt5_time())
         return next((d[2:] for d in self.by_day(30) if d[0] == today), [0, 0, 0.0, 0.0])
 
     def open_risk(self, pos, orders):

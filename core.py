@@ -111,6 +111,20 @@ class Handler:
             print("Learning was not used:", repr(e), flush=True)
             return False
 
+    def key(self, s):
+        return f"{s.side} {s.symbol} {s.sl} {s.tps[:self.cfg.use_take_profits]}"
+
+    def changed(self, text):
+        """Did an edit change the prices? Channels often edit only a word or an emoji."""
+        try:
+            s = parse(text)
+        except Unclear:
+            return True
+        return s is None or self.db.execute("SELECT 1 FROM traded WHERE signal=?", (self.key(s),)).fetchone() is None
+
+    def sent(self):
+        return self.db.execute("SELECT msg, tp FROM tickets").fetchall()
+
     def _handle(self, msg_id, text, age, reply_to, edited):
         tickets = {t for t, in self.db.execute("SELECT ticket FROM tickets WHERE msg=?", (reply_to,))}
         if tickets and not edited:
@@ -121,20 +135,22 @@ class Handler:
                     return None         # "TARGET 1 HIT" when nothing is waiting: no need to tell
                 return f"{cmd}: {did}"
         if self.db.execute("SELECT 1 FROM done WHERE msg=?", (msg_id,)).fetchone():
-            return "CHECK: a signal already handled was edited. Trades were NOT changed" if edited else None
+            return "CHECK: the channel changed this signal later. The trade stayed as it was" if edited and self.changed(text) else None
         s = parse(text)
         if s is None:
             if tickets and news(text) is None:
                 return "CHECK: a reply to your open signal. The bot did nothing"
             return None
         if age > self.cfg.max_age_seconds:
+            if edited:
+                return None             # an old message was touched up: nothing new
             raise Refused("the message is too old")
         what = f"{s.side} {s.symbol} entry {s.entry or 'now'} SL {s.sl} TP {s.tps[:self.cfg.use_take_profits]}"
         if not self.cfg.place_trades:
             return "READ OK (watch only, no trade): " + what
         if self.usually_loses(s):
             raise Refused("the bot has learned that signals like this usually lose")
-        same = f"{s.side} {s.symbol} {s.sl} {s.tps[:self.cfg.use_take_profits]}"
+        same = self.key(s)
         if self.db.execute("SELECT 1 FROM traded WHERE signal=? AND time>?",
                            (same, time.time() - SAME_SIGNAL_HOURS * 3600)).fetchone():
             raise Refused("the same signal was posted again, it was already traded")

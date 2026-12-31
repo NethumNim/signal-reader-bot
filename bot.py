@@ -12,7 +12,7 @@ import MetaTrader5 as mt5
 from telethon import TelegramClient, events
 from telethon.errors import AuthKeyError, ChannelInvalidError, ChannelPrivateError, UnauthorizedError
 
-from broker import Broker, Refused, mt5_time
+from broker import Broker, Refused, day_of, mt5_time
 from core import HERE, Handler, load_config
 from learn import Book
 from signal_parser import Unclear, parse, parse_command
@@ -171,9 +171,22 @@ async def run():
         if time.time() < history["next"] and today == history["today"]:
             return
         history.update(next=time.time() + 600, today=today)
-        data = dict(login=login, mode=mode, today=time.strftime("%Y-%m-%d", time.gmtime(mt5_time())),
+        data = dict(login=login, mode=mode, today=day_of(mt5_time()),
                     days=broker.by_day())
         save_file("history.json", data)
+
+    def save_trades():      # what each signal really made or lost, from MT5
+        try:
+            old = json.loads((HERE / "trades.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            old = {}
+        new = json.loads(json.dumps(old))
+        for msg, parts in broker.results(h.sent()).items():
+            for n, x in parts.items():
+                if x["state"] == "done" or new.get(msg, {}).get(n, {}).get("state") != "done":      # a finished trade stays known
+                    new.setdefault(msg, {})[n] = x
+        if new != old:
+            save_file("trades.json", dict(sorted(new.items(), key=lambda kv: int(kv[0]))[-400:]))
 
     def status():       # for the app window
         s = dict(time=time.time(), looked=looked["at"], mode="WATCH", max_signal=cfg.max_loss_per_signal, max_day=cfg.max_loss_per_day)
@@ -202,6 +215,10 @@ async def run():
             pass
         save_file("status.json", s)
         if ready.done():
+            try:
+                save_trades()
+            except Exception as e:
+                print("Results not refreshed:", repr(e), flush=True)
             try:
                 save_market()
             except Exception as e:          # only a picture

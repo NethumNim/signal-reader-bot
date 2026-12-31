@@ -327,6 +327,10 @@ html{background:#070918}body::before{background:radial-gradient(900px 520px at 1
 @media(max-width:620px){.duo,.risk{grid-template-columns:repeat(2,minmax(0,1fr))}.duo b{font-size:21px}.chan{padding:16px 14px}}
 
 .acts{display:flex;gap:10px;flex-wrap:wrap}.hero .go.quiet,.hero.trade .go.quiet{background:#ffffff1c;color:#fff;box-shadow:inset 0 0 0 1px #ffffff33}.hero .go.quiet:hover{background:#ffffff2e}.go.spin::before{content:"";display:inline-block;width:13px;height:13px;margin-right:9px;vertical-align:-1px;border-radius:50%;border:2px solid #12143a40;border-top-color:#12143a;animation:turn .7s linear infinite}@keyframes turn{to{transform:rotate(1turn)}}
+/* TP1 and TP2 on their own */
+.sig .tps{grid-column:2/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px}.tps div{display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:9px;background:#ffffff0c;box-shadow:inset 0 0 0 1px #ffffff14;font-size:14px}.tps b{font-weight:650}.tps span{color:var(--soft);font-size:13px;flex:1}.tps em{font-style:normal;font-weight:650;font-variant-numeric:tabular-nums}.tps .up{background:#1fe39b17;box-shadow:inset 0 0 0 1px #1fe39b38}.tps .up em{color:#5af0bd}.tps .down{background:#ff4d7417;box-shadow:inset 0 0 0 1px #ff4d7438}.tps .down em{color:#ff8ba2}
+#ended{margin-top:26px}#ended h3{font-size:18px;font-weight:650}#endlist{list-style:none;padding:0;margin-top:12px;display:grid;gap:8px}#endlist li{display:grid;grid-template-columns:46px minmax(0,1fr) auto 92px;gap:14px;align-items:center;padding:11px 16px;border-radius:12px;background:var(--glass);box-shadow:var(--edge)}#endlist b{display:block;font-weight:650}#endlist small{color:var(--soft);font-size:13px}#endlist em{font-style:normal;font-weight:650;text-align:right;font-variant-numeric:tabular-nums}
+@media(max-width:640px){#endlist li{grid-template-columns:46px minmax(0,1fr) 84px}#endlist .chip{display:none}}
 /* update screen */
 .upc:not(.upx){background:radial-gradient(360px 260px at 50% 12%,#5a6bff59,transparent 72%),linear-gradient(170deg,#191f4d,#0c102b)!important}
 #up{background:radial-gradient(700px 520px at 50% 40%,#2b3bb8b8,transparent 70%),#05071af2}.upx{position:relative;overflow:hidden;width:min(460px,100%);text-align:center;padding:30px 30px 28px!important;background:radial-gradient(360px 300px at 50% 26%,#5a6bff66,transparent 72%),linear-gradient(170deg,#191f4d,#0c102b)!important}
@@ -354,7 +358,7 @@ html{background:#070918}body::before{background:radial-gradient(900px 520px at 1
 <section data-v="profit" hidden><h2>Profit and loss</h2><p class="sub">Drag across the chart to see any days you want.</p><section class="gain" id="gain"><div class="gtop"><div><small id="gname"></small><div class="gsum" id="gsum">$0.00</div></div><div class="quick" id="quick"></div></div>
 <svg id="plot" role="group" aria-label="Profit and loss for each day. Move the two lines to choose dates."></svg>
 <div class="dates"><label for="d1">From</label><input type="date" id="d1"><label for="d2">to</label><input type="date" id="d2"><span class="count" id="gcount"></span></div><p class="hint" id="ghint"></p></section><div class="facts" id="gfacts"></div></section>
-<section data-v="trades" hidden><h2>Trades now</h2><p class="sub">The white dot is the price now. Green side wins, red side loses.</p><div id="trades"></div></section>
+<section data-v="trades" hidden><h2>Trades now</h2><p class="sub">The white dot is the price now. Green side wins, red side loses.</p><div id="trades"></div><div id="ended" hidden><h3>Finished trades</h3><p class="sub">Every signal opens two trades. TP1 is the first goal, TP2 is the second.</p><ul id="endlist"></ul></div></section>
 <section data-v="signals" hidden><h2>Signals</h2><p class="sub">Press a signal to see what happened to it.</p><div class="panel sum" id="sum" hidden><div class="ghead"><div><h3 id="sumt"></h3><b id="sumv"></b><span id="sumc"></span></div></div><div class="chart" id="sumchart"></div></div><div class="quick pills" id="pills"></div><div id="list"></div></section>
 <section data-v="channels" hidden><h2>Channels</h2><p class="sub">What copying each channel would have made or lost, checked with real XM prices.</p><div id="chans"></div></section>
 <section data-v="learn" hidden><div class="lhead"><div><h2>Learn</h2><p class="sub">The only words you need to start.</p></div><button class="next" id="around">Show me around</button></div><div class="words" id="words"></div></section>
@@ -4256,7 +4260,7 @@ three/build/three.module.js:
 */
 </script>
 <script>
-const LABEL="2.1",TOKEN="__TOKEN__",$=i=>document.getElementById(i),el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
+const LABEL="2.2",TOKEN="__TOKEN__",$=i=>document.getElementById(i),el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
 const money=x=>(x<0?"-$":"$")+Math.abs(x).toFixed(2),signed=x=>(x>0?"+":"")+money(x),set=(i,t)=>{if($(i).textContent!==t)$(i).textContent=t}
 const NAMES={GOLD:"gold",XAUUSD:"gold",SILVER:"silver",XAGUSD:"silver",BTCUSD:"Bitcoin",ETHUSD:"Ethereum"}
 const nice=s=>{const k=s.replace(/(#|m#|micro)$/,"");return NAMES[k]||(/^[A-Z]{6}$/.test(k)?k.slice(0,3)+"/"+k.slice(3):s)}
@@ -4273,7 +4277,7 @@ function plain(r){let m
  if(/^SKIPPED/.test(r))return{k:"skip",t:"Skipped, not clear",d:"The bot does not guess. Reason: "+r.split(": ").slice(1).join(": ")+"."}
  if(/^NOT TRADED/.test(r)){for(const[x,t,d]of WHY)if(m=r.match(x))return{k:"skip",t,d:d(m)};return{k:"skip",t:"Not traded",d:fix(r.slice(12))}}
  if(m=r.match(/^(CLOSE|CANCEL|BREAKEVEN): (.*)/))return{k:"read",t:{CLOSE:"The channel said close",CANCEL:"The channel said cancel",BREAKEVEN:"The channel said protect the trade"}[m[1]],d:cap(m[2])+"."}
- if(/^CHECK/.test(r))return{k:"skip",t:"Please look at this one",d:cap(r.slice(7))+"."}
+ if(/^CHECK/.test(r))return{k:"read",t:"Changed by the channel",d:"You do not need to do anything."}
  return{k:"bad",t:"Something went wrong",d:"Open MT5 and check your trades. Details: "+r.replace(/^ERROR, check MT5 yourself: /,"")}}
 const ICON={ok:"m5 13 5 5L20 7",read:"M3 12s3-6 9-6 9 6 9 6-3 6-9 6-9-6-9-6Zm9-1v2",skip:"M12 6v8m0 4v.1",bad:"M7 7l10 10M17 7 7 17"}
 function icon(k){const d=el("div","ic "+k);d.innerHTML=`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[k]}"/></svg>`;return d}
@@ -4287,7 +4291,7 @@ function draw(c,t,demo){
  c.querySelector("b").textContent=demo?"Example":cap(t.side.toLowerCase())+" "+nice(t.symbol)
  c.querySelector(".tc-top span").textContent=demo?"Not a real trade. This is how a trade will look here. The white dot is the price.":t.waiting?`Waiting for the price to reach ${t.entry}`:t.side==="BUY"?"You win if the price goes up":"You win if the price goes down"
  const tr=c.querySelector(".track");tr.style.setProperty("--e",at(t.entry)+"%")
- const pins=[["Stop",t.sl],["Start",t.entry],...t.goals.map(g=>["Goal "+g[0],g[1]])],key=JSON.stringify(pins)
+ const pins=[["Stop",t.sl],["Start",t.entry],...t.goals.map(g=>["TP"+g[0],g[1]])],key=JSON.stringify(pins)
  if(c.dataset.k!==key){c.dataset.k=key;tr.querySelectorAll(".pin").forEach(p=>p.remove());for(const[n,p]of pins){const x=el("div","pin"),s=el("span","",n);s.dataset.tip=n==="Stop"?"If the price gets here, the trade closes with a loss. It keeps the loss small.":n==="Start"?"The price when the trade began.":"If the price gets here, this part closes and you keep the win.";s.prepend(el("b","",String(+p.toFixed(5))));x.append(s);x.style.left=at(p)+"%";tr.insertBefore(x,tr.querySelector(".ball"))}}
  tr.querySelector(".ball").style.left=at(t.now)+"%"
  tr.querySelector("em").textContent=t.waiting?"Waiting":signed(t.profit)}
@@ -4297,6 +4301,10 @@ function trades(list){const box=$("trades")
  const keep=new Map([...box.children].map(c=>[c.dataset.id,c]))
  const next=list.map(t=>{const id=[t.symbol,t.side,t.entry,t.sl,t.waiting].join(),c=keep.get(id)||card();c.dataset.id=id;draw(c,t);return c});if(next.length!==box.children.length||next.some((c,i)=>c!==box.children[i]))box.replaceChildren(...next)}
 
+/* every finished trade, newest on top */
+function ended(s){const l=Object.entries(s.mine||{}).flatMap(([id,p])=>Object.entries(p).filter(x=>x[1].state==="done").map(([n,x])=>({id,n,...x}))).sort((a,b)=>b.end-a.end||b.n-a.n).slice(0,40),k=JSON.stringify([l,day0(Date.now())]);if(k===ended.k)return;ended.k=k;$("ended").hidden=!l.length
+ $("endlist").replaceChildren(...l.map(x=>{const r=el("li"),d=el("div"),c=x.usd>=0?"up":"down";d.append(el("b","",`${cap(x.side.toLowerCase())} ${nice(x.symbol)}, TP${x.n}`),el("small","",`${stamp(x.end*1000)}. In at ${x.opened}, out at ${x.closed}.`));r.append(way(x.side),d,el("span","chip "+(x.how==="goal"?"ok":x.how==="stop"?"bad":"read"),x.how==="goal"?"Goal hit":PART[x.how]),el("em",c,x.usd?signed(x.usd):"$0.00"));return r}))}
+
 /* ---------- profit between two dates ---------- */
 const DAY=864e5,iso=t=>new Date(t).toISOString().slice(0,10),at0=d=>Date.parse(d+"T00:00:00Z"),short=d=>new Date(at0(d)).toLocaleDateString("en-GB",{day:"numeric",month:"short",timeZone:"UTC"})
 let G=[],A=0,Z=0,gkey="",how="7 days",grab=null
@@ -4305,7 +4313,7 @@ for(const q in QUICK){const b=el("button","",q);b.onclick=()=>{how=q;pickQuick()
 function pickQuick(){Z=G.length-1;A=QUICK[how]?Math.max(0,G.length-QUICK[how]):0}
 function gain(h){const demo=!h||!h.days.length,key=JSON.stringify(h);if(key===gkey)return;const first=!gkey,keep=G.length&&!how?[G[A][0],G[Z][0]]:null;gkey=key
  let days,end
- if(demo){end=h?.today||iso(Date.now());days=[[end,0,0,0]]}else{days=h.days;end=h.today>days.at(-1)[0]?h.today:days.at(-1)[0]}
+ if(demo){end=h?.today||iso(Date.now()+198e5);days=[[end,0,0,0]]}else{days=h.days;end=h.today>days.at(-1)[0]?h.today:days.at(-1)[0]}
  const m=new Map(days.map(d=>[d[0],d])),from=at0(days[0][0]);G=[];for(let t=from;t<=at0(end);t+=DAY)G.push(m.get(iso(t))||[iso(t),0,0,0])
  
  set("ghint",demo?"Starts today. Your first finished trade will show here.":(h.mode==="DEMO"?"Practice money. ":"Real money. ")+"Counts only the trades this bot made. Drag across the chart, or move the two lines.")
@@ -4353,28 +4361,37 @@ let rowsKey="",lastKey="",all=false,busy=0,S={},born=Date.now()
 /* one signal: what it said, what the bot did, what became of it */
 const ARROW={BUY:"M6 17 17 6M8 6h9v9",SELL:"M6 7l11 11M17 9v9H8"},way=k=>{const d=el("div","way "+k);d.innerHTML=`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ARROW[k]}"/></svg>`;return d}
 let MK={market:null,learned:null,channels:[]},filter="All",opened=new Set
-const item=r=>MK.learned?.items?.[r.id],when=r=>{const i=item(r);return i?i.at*1000:Date.parse(r.time.replace(" ","T"))}
-const clock=t=>new Date(t).toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"}),day0=t=>new Date(t).toDateString(),stamp=t=>(day0(t)===day0(Date.now())?"Today":day0(t)===day0(Date.now()-864e5)?"Yesterday":new Date(t).toLocaleDateString("en-GB",{day:"numeric",month:"short"}))+", "+clock(t)
-function told(r){const p=plain(r.result),i=item(r),took=p.k==="ok",late=/too old/.test(r.result);let res="",c=""
+const item=r=>MK.learned?.items?.[r.id],when=r=>{const i=item(r);return i?i.at*1000:r.at?r.at*1000:Date.parse(r.time.replace(" ","T")+"+05:30")}
+/* one card for each signal, newest on top */
+function cards(rows){const by=new Map,out=[];for(const r of rows){const chk=/^CHECK/.test(r.result);if(!r.sig){if(!/^(CANCEL|CHECK)/.test(r.result))out.push(r);continue}const b=by.get(r.id);if(!b){const c={...r,edited:r.edited||chk&&/later|edited/.test(r.result)};by.set(r.id,c);out.push(c);continue}
+ const took=x=>/^(OPENED|WAITING)/.test(x.result),e=b.edited||chk;if(took(r)&&!took(b)||/^CHECK/.test(b.result))Object.assign(b,r);b.edited=e}
+ return out.map((r,i)=>[when(r),i,r]).sort((a,b)=>b[0]-a[0]||a[1]-b[1]).map(x=>x[2])}
+const PART={goal:"Hit",stop:"Stopped",closed:"Closed"},parts=r=>Object.entries(S.mine?.[r.id]||{}).sort((a,b)=>a[0]-b[0])
+const LK={timeZone:"Asia/Colombo"},clock=t=>new Date(t).toLocaleTimeString("en-GB",{...LK,hour:"2-digit",minute:"2-digit"}),day0=t=>new Date(t).toLocaleDateString("en-GB",LK),stamp=t=>(day0(t)===day0(Date.now())?"Today":day0(t)===day0(Date.now()-864e5)?"Yesterday":new Date(t).toLocaleDateString("en-GB",{...LK,day:"numeric",month:"short"}))+", "+clock(t)
+function told(r){const p=plain(r.result),i=item(r),took=/^(OPENED|WAITING)/.test(r.result),late=/too old/.test(r.result);let res="",c=""
+ const P=took?parts(r).map(x=>x[1]):[];if(P.length){const has=s=>P.some(x=>x.state===s),done=P.filter(x=>x.state==="done"),usd=Math.round(P.reduce((a,x)=>a+(x.usd||0),0)*100)/100
+  const chip=has("open")?"Running now":has("waiting")?"Waiting for the price":!done.length?"Never opened":done.every(x=>x.how==="goal")?done.length>1?"Both goals hit":"Goal hit":done.every(x=>x.how==="stop")?"Stopped":"Finished"
+  if(done.length||has("open")){c=usd>0?"up":usd<0?"down":"";res=has("open")?(usd>=0?"Winning ":"Losing ")+money(Math.abs(usd)):(usd>=0?"Made ":"Lost ")+money(Math.abs(usd))}else if(chip==="Never opened")res="No win, no loss"
+  return{k:chip==="Never opened"||chip==="Waiting for the price"?"read":c==="down"&&!has("open")?"bad":"ok",took,late,res,c,parts:true,chip,why:chip==="Never opened"?"The price did not come back to the start, so no trade opened.":p.d}}
  if(i?.state==="done"&&i.usd!=null){c=i.usd>0?"up":i.usd<0?"down":"";res=(took?i.usd>=0?"Made about ":"Lost about ":i.usd>=0?"Would have made ":"Would have lost ")+money(Math.abs(i.usd))}
  else if(i?.state==="none")res="The price never came";else if(i?.state==="open")res="Still running"
- return{k:p.k,took,late,res,c,why:p.d,chip:late?"Missed, bot was off":took?(/^Waiting/.test(p.t)?"Waiting":"Traded"):/^READ/.test(r.result)?"Bot was paused":p.t}}
+ return{k:p.k,took,late,res,c,why:p.d,chip:late?"Missed, bot was off":took?i?.state==="done"?"Finished":/^Waiting/.test(p.t)?"Waiting":"Traded":/^READ/.test(r.result)?"Bot was paused":p.t}}
 function ladder(g){const d=el("div","lad"),s=g.start??(g.sl+g.goals[0])/2,far=g.goals.at(-1),at=p=>(p-g.sl)/(far-g.sl)*100,e=Math.max(24,Math.min(56,at(s))),pts=[["Stop",g.sl,0],["Start",g.start,e]]
- if(g.goals.length>1)pts.push(["Goal 1",g.goals[0],Math.max(e+20,Math.min(78,at(g.goals[0])))]);pts.push([g.goals.length>1?"Goal 2":"Goal",far,100]);d.style.setProperty("--e",e+"%");d.append(el("i"))
+ if(g.goals.length>1)pts.push(["TP1",g.goals[0],Math.max(e+20,Math.min(78,at(g.goals[0])))]);pts.push([g.goals.length>1?"TP2":"TP",far,100]);d.style.setProperty("--e",e+"%");d.append(el("i"))
  for(const[n,p,x]of pts){const q=el("span","",p==null?"Now":String(p));q.style.left=x+"%";q.append(el("small","",n));d.append(q)}d.setAttribute("role","img");d.setAttribute("aria-label",pts.map(q=>q[0]+" "+(q[1]??"now")).join(", "));return d}
 const AWAKE=[["M3 6h18v11H3zM1 20h22","Keep the lid open"],["M9 3v5m6-5v5M6 8h12v4a6 6 0 0 1-12 0zM12 18v3","Keep it plugged in"],["M12 8V4m-7 6h14v9H5zM9 14v1m6-1v1","Keep the bot and MT5 open"]]
-function inside(r,g,q){const d=el("div","in2"),y=el("div","why");y.append(icon(q.k),el("span","",q.why));d.append(y)
+function inside(r,g,q){const d=el("div","in2"),y=el("div","why");y.append(icon(q.k),el("span","",q.why+(r.edited?" The channel changed this message later. Your trade stayed as it was.":"")));d.append(y)
  if(q.late){const a=el("div","awake");for(const[p,x]of AWAKE){const b=el("div");b.innerHTML=`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${p}"/></svg>`;b.append(el("span","",x));a.append(b)}d.append(a)}
  const m=MK.market,i=item(r),t0=when(r)/1000
- if(m&&m.symbol===g.symbol&&m.bars.length&&m.bars[0][0]<=t0&&t0<m.bars.at(-1)[0]+600){const c=el("div","chart"),last=m.bars.at(-1)[0]+300,to=Math.min(last,Math.max((i?.end||last)+1800,t0+5400)),s=g.start??g.goals[0];d.append(c);requestAnimationFrame(()=>chart(c,m.bars,{from:t0-3600,to,at:t0,zone:g,lines:[["Stop",g.sl,"#ff4d74"],["Start",g.start,"#d7dbe5"],["Goal 1",g.goals[0],"#1fe39b"],["Goal 2",g.goals[1],"#1fe39b"]].filter(l=>l[1]!=null)}))}
- const n=el("div","nums");for(const[a,b]of[["Start",g.start??"Now"],["Stop",g.sl],["Goal 1",g.goals[0]],["Goal 2",g.goals[1]??"None"]]){const x=el("div");x.append(el("small","",a),el("b","",String(b)));n.append(x)}d.append(n)
+ if(m&&m.symbol===g.symbol&&m.bars.length&&m.bars[0][0]<=t0&&t0<m.bars.at(-1)[0]+600){const c=el("div","chart"),last=m.bars.at(-1)[0]+300,to=Math.min(last,Math.max((i?.end||last)+1800,t0+5400)),s=g.start??g.goals[0];d.append(c);requestAnimationFrame(()=>chart(c,m.bars,{from:t0-3600,to,at:t0,zone:g,lines:[["Stop",g.sl,"#ff4d74"],["Start",g.start,"#d7dbe5"],["TP1",g.goals[0],"#1fe39b"],["TP2",g.goals[1],"#1fe39b"]].filter(l=>l[1]!=null)}))}
+ const n=el("div","nums");for(const[a,b]of[["Start",g.start??"Now"],["Stop",g.sl],["TP1",g.goals[0]],["TP2",g.goals[1]??"None"]]){const x=el("div");x.append(el("small","",a),el("b","",String(b)));n.append(x)}d.append(n)
  const s=el("details","said");s.append(el("summary","","Read the message"),el("p","",r.message));d.append(s);return d}
 function signal(r,i,first){const g=r.sig,q=told(r),c=el("article","sig"),b=el("button"),w=el("div","who"),e=el("div","fin"),m=el("div","more2"),box=el("div");c.dataset.id=r.id
- w.append(el("b","",cap(g.side.toLowerCase())+" "+nice(g.symbol)),el("small","",stamp(when(r))));e.append(el("span","chip "+q.k,q.chip));if(q.res)e.append(el("em",q.c,q.res));b.append(way(g.side),w,ladder(g),e);m.append(box);c.append(b,m)
+ w.append(el("b","",cap(g.side.toLowerCase())+" "+nice(g.symbol)),el("small","",stamp(when(r))));e.append(el("span","chip "+q.k,q.chip));if(q.res)e.append(el("em",q.c,q.res));b.append(way(g.side),w,ladder(g),e);if(q.parts){const s=el("div","tps");for(const[n,x]of parts(r)){const d=el("div",x.state==="done"?x.usd>=0?"up":"down":"");d.append(el("b","","TP"+n),el("span","",x.state==="done"?PART[x.how]+" at "+clock(x.end*1000):{open:"Running",waiting:"Waiting",none:"Never opened"}[x.state]),el("em","",x.usd==null?"$0.00":x.usd?signed(x.usd):"$0.00"));s.append(d)}b.append(s)}m.append(box);c.append(b,m)
  const fill=on=>{box.replaceChildren(...on?[inside(r,g,q)]:[])};b.onclick=()=>{const on=c.classList.toggle("open");b.setAttribute("aria-expanded",on);on?opened.add(r.id):opened.delete(r.id);if(on)fill(true);else setTimeout(()=>c.classList.contains("open")||fill(false),300)}
  const on=opened.has(r.id);b.setAttribute("aria-expanded",on);if(on){c.classList.add("open");fill(true)}c.style.animationDelay=first?i*60+"ms":"-1s";return c}
 function other(r){const p=plain(r.result),c=el("article","sig"),b=el("button"),w=el("div","who"),m=el("div","more2"),box=el("div"),x=el("p","said",r.message);x.style.padding="0 18px 16px";x.style.whiteSpace="pre-line";x.style.overflowWrap="anywhere";w.style.gridColumn="2 / 4";w.append(el("b","",p.t),el("small","",p.d));const ic=icon(p.k);ic.style.margin="7px";b.append(ic,w,el("time","",stamp(when(r))));box.append(x);m.append(box);c.append(b,m);b.setAttribute("aria-expanded","false");b.onclick=()=>b.setAttribute("aria-expanded",c.classList.toggle("open"));c.style.animationDelay="-1s";return c}
-function feed(rows){const key=JSON.stringify([rows,all,filter,rows.map(item),MK.market?.symbol]);if(key===rowsKey)return;const first=!rowsKey;rowsKey=key
+function feed(rows){rows=S.rows=cards(rows);const key=JSON.stringify([rows,rows.map(parts),all,filter,rows.map(item),MK.market?.symbol]);if(key===rowsKey)return;const first=!rowsKey;rowsKey=key
  $("pills").hidden=!rows.length;if(!rows.length)return $("list").replaceChildren(calmbox("No signals yet","When the channel posts one, it shows up here."))
  const T={All:rows,Traded:rows.filter(r=>told(r).took),"Not traded":rows.filter(r=>r.sig&&!told(r).took)};$("pills").replaceChildren(...Object.keys(T).map(k=>{const b=el("button","",k+" "+T[k].length);b.setAttribute("aria-pressed",k===filter);b.onclick=()=>{filter=k;feed(S.rows)};return b}))
  const l=T[filter];$("list").replaceChildren(...(all?l:l.slice(0,8)).map((r,i)=>r.sig?signal(r,i,first):other(r)));if(!l.length)$("list").append(calmbox("Nothing here yet","Pick another button above."))
@@ -4417,14 +4434,14 @@ function sumup(){const l=MK.learned,n=l?.line?.length||0;$("sum").hidden=n<2;if(
  const v=l.line.at(-1)[1];set("sumt",`If all ${n} finished signals were traded`);$("sumv").className=v>0?"up":v<0?"down":"";set("sumv",v?signed(v):"$0.00");set("sumc",`${l.won} won, ${l.lost} lost`)
  const pts=[[0,0,0,0,0,"Start",0],...l.line.map((q,i)=>[(i+1)*300,q[1],q[1],q[1],q[1],stamp(q[0]*1000),q[2]])];chart($("sumchart"),pts,{from:0,to:n*300,cash:true})}
 /* what each channel would have made or lost */
-const CH={k:"",rule:{}},day3=t=>new Date(t*1000).toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"})
+const CH={k:"",rule:{}},day3=t=>new Date(t*1000).toLocaleDateString("en-GB",{...LK,day:"numeric",month:"short",year:"numeric"})
 function channels(){const l=MK.channels||[];if(viewing!=="channels")return;const k=JSON.stringify([l,CH.rule,$("chans").clientWidth]);if(k===CH.k)return;CH.k=k
  if(!l.length)return $("chans").replaceChildren(calmbox("Opening your channel","This takes a few seconds."))
  $("chans").replaceChildren(...l.map(c=>{const d=el("article","chan "+(c.all.total>0?"good":c.all.total<0?"bad":"")),h=el("div","chead"),x=el("div");x.append(el("h3","",c.name),el("p","",c.first?`Checked from ${day3(c.first)} to ${c.now?"now":day3(c.last||c.first)}. ${c.signals} signals found.`:"No signals found yet."));h.append(x,el("span","chip "+(c.now?"ok":""),c.now?"You are here now":"Earlier channel"));d.append(h)
   if(c.looking||c.progress){const b=el("div","load"),i=el("i"),q=c.progress;i.style.width=(q?Math.max(4,q[0]/q[1]*100):4)+"%";b.append(i);d.append(el("p","sub",q?`Checking old signals with real prices: ${q[0]} of ${q[1]}`:"Reading the old messages. This takes a few minutes."),b)}
   if(c.trouble){const w=el("div","warnrow"),b=el("button","","Show me");b.onclick=()=>noread(c);w.append(el("span","",c.trouble.read?`I could read only ${c.trouble.read} of ${c.trouble.of} signals here.`:"I could not read any signals here."),b);d.append(w)}
   if(c.all.traded){const on=CH.rule[c.id]||"all",duo=el("div","duo");for(const[k,n]of[["rule",`With a $${c.limit} rule`],["all","Without any rule"]]){const q=c[k],b=el("button"),v=el("b",q.total>0?"up":q.total<0?"down":"",q.total?signed(q.total):"$0.00"),w=el("div","wl");w.style.setProperty("--w",(q.traded?q.won/q.traded*100:0)+"%");b.setAttribute("aria-pressed",k===on);b.append(el("small","",n),v,el("span","",`${q.total<0?"Lost":"Made"}. ${q.won} won, ${q.lost} lost`),w);b.onclick=()=>{CH.rule[c.id]=k;channels()};duo.append(b)}d.append(duo)
-   const q=c[on],g=el("div","chart");if(q.line.length>1){d.append(g);requestAnimationFrame(()=>{let was=0;const p=[[0,0,0,0,0,"Start",0],...q.line.map((z,i)=>{const e=z[1]-was;was=z[1];return[(i+1)*300,z[1],z[1],z[1],z[1],new Date(z[0]*1000).toLocaleDateString("en-GB",{day:"numeric",month:"short"}),e]})];chart(g,p,{from:0,to:q.line.length*300,cash:true})})}
+   const q=c[on],g=el("div","chart");if(q.line.length>1){d.append(g);requestAnimationFrame(()=>{let was=0;const p=[[0,0,0,0,0,"Start",0],...q.line.map((z,i)=>{const e=z[1]-was;was=z[1];return[(i+1)*300,z[1],z[1],z[1],z[1],new Date(z[0]*1000).toLocaleDateString("en-GB",{...LK,day:"numeric",month:"short"}),e]})];chart(g,p,{from:0,to:q.line.length*300,cash:true})})}
    const n=el("div","risk");for(const[a,b]of[["Highest risk on one signal",money(c.high)],["Lowest risk on one signal",money(c.low)],["Biggest drop on the way",money(Math.abs(q.fall))],["Trades won",Math.round(q.won/Math.max(1,q.traded)*100)+"%"]]){const y=el("div");y.append(el("small","",a),el("b","",b));n.append(y)}d.append(n)
    d.append(el("p","sub",(c.all.traded<200?"Under 200 trades is too few to be sure. ":"")+"Based on 2 trades of 0.01 per signal, goals 1 and 2. The past does not promise the future."))}
   return d}))}
@@ -4463,7 +4480,7 @@ function version(s){const u=s.update,id=s.build+"|"+s.run
  seen=id
  const T={ok:["Up to date","var(--mint)"],new:["Updating now","#f09a12"],checking:["Checking for updates","var(--violet)"],error:["Cannot check for updates","var(--coral)"]}[u]
  $("ver").hidden=false;$("ver").className="ver"+(u==="new"||u==="checking"?" busy":"");set("vt","Version "+LABEL+(T?": "+T[0]:""));document.title="Signal Reader Bot by Dragora   Version "+LABEL+(u==="ok"?" (up to date)":u==="new"?" (updating)":"");$("ver").style.setProperty("--v",T?T[1]:"#a99bc9")}
-function show(s){S=s;version(s)
+function show(s){S=s;s.rows=cards(s.rows||[]);version(s)
  if(wizard(s))return
  person(s);
  settled(s);const wait=Date.now()<busy,mode=wait||(!s.running&&Date.now()-born<25000)?"WAKE":!s.running?"OFF":s.joining&&s.mode!=="PROBLEM"?"JOIN":s.mode
@@ -4482,7 +4499,7 @@ function show(s){S=s;version(s)
  nowlist(s,has,mode)
  if(s.max_day){const used=has&&s.risk!=null?Math.max(0,-s.today)+s.risk:0,q=Math.min(1,used/s.max_day);$("bar").style.strokeDashoffset=314*(1-q);$("bar").style.opacity=q?1:0;$("bar").style.setProperty("--k",q>.8?"#ff5d7d":q>.5?"#ffc23d":"#7dffd0")
   set("safe",money(Math.max(0,s.max_day-used)));set("safe2",q>=1?"Limit reached for today":`of ${money(s.max_day)}`)}
- gain(s.history);const tn=has?s.trades.length:0;$("tcount").hidden=!tn;set("tcount",String(tn));trades(has?s.trades:[]);feed(s.rows);golden();sumup();channels();warnread()
+ gain(s.history);const tn=has?s.trades.length:0;$("tcount").hidden=!tn;set("tcount",String(tn));trades(has?s.trades:[]);ended(s);feed(s.rows);golden();sumup();channels();warnread()
  set("foot",`You can lose all the money you trade with. Limits can be passed in fast markets. Signals are not a promise.`)}
 
 let want=null
@@ -4705,8 +4722,8 @@ setInterval(()=>{if(viewing==="friends"&&!document.hidden&&!document.querySelect
 
 let missed=0
 async function tick(){try{const s=await(await fetch("/state")).json();missed=0;if(s.running&&!want&&Date.now()>busy-6000)busy=0;document.querySelectorAll(".stale").forEach(e=>e.classList.remove("stale"));show(s);keep(s)}catch(e){if(++missed>(flew?16:2)){$("up").hidden=true;$("wiz").hidden=true;$("hero").className="hero off";set("title",off?"The robot is off":"The robot is not running");set("sub","Double-click the robot on your desktop to turn it on again.");$("go").hidden=true}}}
-const keep=s=>{try{if(!s.setup)localStorage.setItem("last",JSON.stringify({history:s.history,rows:s.rows}))}catch{}}
-try{const c=JSON.parse(localStorage.getItem("last"));if(c?.rows){gain(c.history);feed(c.rows);for(const i of ["gain","list"])$(i).classList.add("stale")}}catch{}
+const keep=s=>{try{if(!s.setup)localStorage.setItem("last",JSON.stringify({history:s.history,rows:s.rows,mine:s.mine}))}catch{}}
+try{const c=JSON.parse(localStorage.getItem("last"));if(c?.rows){gain(c.history);S.mine=c.mine;feed(c.rows);for(const i of ["gain","list"])$(i).classList.add("stale")}}catch{}
 if(!$("list").firstChild)for(let i=0;i<3;i++)$("list").append(el("i","sk skrow"));if(!$("trades").firstChild){const k=el("i","sk skrow");k.style.height="190px";$("trades").append(k)}
 try{const v=sessionStorage.getItem("view");view(v&&v!=="friends"?v:"home",()=>{})}catch{view("home",()=>{})}
 try{const l=JSON.parse(sessionStorage.getItem(LAND));sessionStorage.removeItem(LAND);if(l?.news)finish(l,mem.get())}catch{}
