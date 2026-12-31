@@ -15,7 +15,7 @@ WHAT IT DOES
 - Opens 2 trades per signal: one for goal 1 (TP1), one for goal 2 (TP2). TP3 is ignored.
 - 0.01 lot each, so 0.02 lot per signal.
 - Always sets the stop loss. If a message is not clear, it does nothing.
-- Skips a signal that could lose more than $10. Stops opening trades when today's
+- Skips a signal that could lose more than $20. Stops opening trades when today's
   loss plus open risk would pass $20. Fast markets can still lose more than this.
 - Cannot read signals sent as pictures.
 - Starts by only watching. It is locked to demo until a real account number is

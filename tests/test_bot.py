@@ -58,7 +58,7 @@ class M:
 SIG="GOLD BUY 4350-4348\nSL 4346\nTP1 4353\nTP2 4356\nTP3 4380"
 @pytest.fixture
 def h(tmp_path):
-    c=load_config(); assert c.place_trades is False and c.real_account==0; c.place_trades=True; c.practice_loss_per_signal,c.practice_loss_per_day=10,20
+    c=load_config(); assert c.place_trades is False and c.real_account==0; c.place_trades=True; c.max_loss_per_signal=10; c.practice_loss_per_signal,c.practice_loss_per_day=10,20
     m=M(); x=Handler(Broker(m,c),c,tmp_path/'d',tmp_path/'l.csv'); x.m=m; return x
 def test_two_tps(h):
     n=h.handle(1,SIG,2); assert n.startswith('OPENED') and [r['tp'] for r in h.m.sent]==[4353,4356]
@@ -296,3 +296,10 @@ def test_window_understands_signals():
 def test_signal_is_noted_at_once(h,tmp_path):
     b=Book(h.broker,h.cfg,tmp_path/'n'); b.use_channel(5); h.book=b; h.handle(9,SIG,90)
     assert "9" in b.picture()["items"] and abs(b.picture()["items"]["9"]["at"]-(time.time()-90))<3
+
+def test_real_limit_is_20_also_for_old_settings(tmp_path):
+    new=tmp_path/'new.ini'; c=load_config(new); assert (c.max_loss_per_signal,c.max_loss_per_day,c.real_account)==(20,20,0)
+    old=tmp_path/'old.ini'; old.write_text("[bot]\nplace_trades = yes\nmax_loss_per_signal = 10\nmax_loss_per_day = 20\nreal_account = 0\n")
+    c=load_config(old); assert (c.max_loss_per_signal,c.max_loss_per_day,c.real_account,c.practice_loss_per_signal)==(20,20,0,30)
+    own=tmp_path/'own.ini'; own.write_text("[bot]\nmax_loss_per_signal = 5\n"); assert load_config(own).max_loss_per_signal==5
+    now=tmp_path/'now.ini'; now.write_text("[bot]\nmax_loss_per_signal = 10\nlimits_version = 2\n"); assert load_config(now).max_loss_per_signal==10

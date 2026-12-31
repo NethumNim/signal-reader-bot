@@ -21,6 +21,10 @@ def load_config(path=HERE / "settings.ini"):
         Path(path).write_bytes(example.read_bytes())
     p.read([example, path], encoding="utf-8-sig")     # your settings win, new ones get a default
     s = p["bot"]
+    own = configparser.ConfigParser(inline_comment_prefixes=(";",))
+    own.read(path, encoding="utf-8-sig")
+    if not own.has_option("bot", "limits_version") and s.getfloat("max_loss_per_signal") == 10:
+        s["max_loss_per_signal"] = "20"         # the old standard limit was 10; the owner raised it on 31 Dec 2026
     c = SimpleNamespace(
         place_trades=s.getboolean("place_trades"), lot=s.getfloat("lot"),
         use_take_profits=s.getint("use_take_profits"),
