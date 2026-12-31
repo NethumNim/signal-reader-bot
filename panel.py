@@ -193,6 +193,9 @@ class Page(BaseHTTPRequestHandler):
         if self.path == "/check":
             self.reply({"checks": NOTE["checks"]})
             return CHECK.set()
+        if self.path == "/again":           # something was fixed: look now
+            (HERE / "again.flag").touch()
+            return self.reply({"at": time.time()})
         if self.path == "/quit":
             self.reply({})
             return QUIT.set()

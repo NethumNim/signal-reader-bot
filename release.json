@@ -1,22 +1,22 @@
 {
- "build": 27,
- "version": "Channels page opens at once|Update animation plays every time",
- "label": "1.27",
+ "build": 28,
+ "version": "Check again button for every problem|Connects to MT5 again by itself",
+ "label": "2.1",
  "files": {
-  "BUILD": "670671cd97404156226e507973f2ab8330d3022ca96e0c93bdbdb320c41adcaf",
+  "BUILD": "59e19706d51d39f66711c2653cd7eb1291c94d9b55eb14bda74ce4dc636d015a",
   "README.txt": "19e641821f3b91d28361b251e09af2dec7792982a1e6b8757701a8595bb5a949",
   "account.py": "004671f7e7c7daac7918908f29a134f11df6d503421be317eeb7fa5017d95fdb",
-  "bot.py": "81ba19992496a3c5aa63f3bc7fc46d6acfae88c0c83aef512ef881cd802532da",
-  "broker.py": "47a59856de43f9f89579a7b24f666369838006dff6ef4463260281de1626e3a1",
+  "bot.py": "064291f7a6dbe816dcc9cc035b622e9727a5ff3463c99034dccca466639b7f2b",
+  "broker.py": "99cbfb9c86210e52a3077706afd4fbb8132dc9ebd491ff4a5123b0f7a750ba5d",
   "core.py": "243ef6a25d6165cab2cbca936972939c285144f038f66e05385ad72832cf5b16",
   "learn.py": "5a52c5e306aa0cfee5f46c43ee5d878cf43870ebd4ffa09bc6eaaf7d8f87c86b",
-  "panel.html": "1fc5c524fff38c63ebd44ae3193a730c63d65cba2f632061e8e6d6b74d48946b",
-  "panel.py": "8d2c72a3f65f6288390bb9d50842ceb2c2d8903a725549d57ef0dc48f4cf2739",
+  "panel.html": "141fafc549f7c86a943ce4dbd7c46b004ba54f49e00ce14ac741a7dc21bd7e6a",
+  "panel.py": "ef94bdd848560abb450b9ee53e10c7c1afe6f020ce7aca9581fc52585400fdb5",
   "requirements.txt": "9dc9977e73ff9a0c1db015b2a4b34a09be7f29ac4bcc56f8e07dc648ddd540ca",
   "selftest.py": "7c2408be46404080890ed0ab5573957ceb5c24b6692e6b4d842044459564f835",
   "settings.example.ini": "f9561cbd1814118247479017c7e92e84469a97d1ab602286d241bcade95169ff",
   "setup_flow.py": "0f85777b4a43588613b3987e3d459a174f305d6921dc5781da48da42425b86a2",
   "signal_parser.py": "f0acaa5fb151edf9fdd406ed3feecb0510492b5d1d5a8d08c2d5253f4cef7673",
-  "start.py": "629bcb9550614e5b9a83dd73cac518405e008fd643614d152bc24ec55b5565ab"
+  "start.py": "0427653e87cb3a58e080a1b2c61bcfa4cd700b32cfe3bbce938832c3f7f9c2bc"
  }
 }

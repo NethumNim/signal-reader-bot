@@ -18,6 +18,7 @@ from learn import Book
 from signal_parser import Unclear, parse, parse_command
 from setup_flow import LOGIN, forget_channel, read_login
 
+AGAIN = HERE / "again.flag"                   # "Check again" was pressed in the window
 LOGGED_OUT = (UnauthorizedError, AuthKeyError)      # for example when this login was removed on the phone
 NO_NET = (OSError, EOFError, BufferError, asyncio.TimeoutError)
 
@@ -66,6 +67,7 @@ async def run():
     c, chat = client()
     fresh = asyncio.Event()                     # something new for the pictures in the window
     fresh.set()
+    again, looked, tried = asyncio.Event(), {"at": 0}, {"mt5": 0, "net": 0}
     net = {"ok": None}                          # None = still starting, False = no internet
     clock = {"at": time.time(), "tick": time.monotonic()}       # Telegram's time, and when we asked
 
@@ -174,7 +176,7 @@ async def run():
         save_file("history.json", data)
 
     def status():       # for the app window
-        s = dict(time=time.time(), mode="WATCH", max_signal=cfg.max_loss_per_signal, max_day=cfg.max_loss_per_day)
+        s = dict(time=time.time(), looked=looked["at"], mode="WATCH", max_signal=cfg.max_loss_per_signal, max_day=cfg.max_loss_per_day)
         if cfg.place_trades:
             try:
                 broker.check_account()
@@ -182,7 +184,7 @@ async def run():
                 save_history(s["login"], s["mode"], s["today"])
             except Refused as e:
                 s.update(mode="PROBLEM", error=str(e))
-        elif ready.result():
+        else:
             try:
                 now = broker.overview()
                 s.update({**now, "mode": "WATCH"})
@@ -210,6 +212,9 @@ async def run():
         while not (HERE / "stop.flag").exists():
             if net["ok"] is None and time.time() - began > 20:
                 net["ok"] = False               # still no answer from Telegram
+            if AGAIN.exists():
+                AGAIN.unlink(missing_ok=True)
+                tasks.append(asyncio.create_task(look_again()))
             state = ready.done() and not ready.cancelled() and not ready.exception(), net["ok"]
             if state[0] and (time.time() >= due or state != last):
                 due, last = time.time() + 3, state
@@ -220,10 +225,39 @@ async def run():
             await asyncio.sleep(0.2 if net["ok"] is None else 1)
         await c.disconnect()
 
+    async def pause(seconds):
+        """Waits, or goes on at once when "Check again" is pressed."""
+        try:
+            await asyncio.wait_for(again.wait(), seconds)
+        except asyncio.TimeoutError:
+            pass
+
+    async def look_again():
+        """The "Check again" button: tries MT5 and the internet now, then tells the window it is done."""
+        until, before = time.time() + 15, dict(tried)
+        again.set()
+        again.clear()
+        while time.time() < until and (tried["mt5"] == before["mt5"] or net["ok"] is not True and tried["net"] == before["net"]):
+            await asyncio.sleep(0.2)
+        looked["at"] = time.time()
+        if ready.done() and not ready.exception():
+            status()
+
+    async def keep_mt5():
+        """MT5 closed and opened again, or updated itself: connect again within seconds."""
+        while True:
+            tried["mt5"] += 1
+            await pause(5)
+            try:
+                if ready.done() and mt5.terminal_info() is None and await asyncio.to_thread(broker.reconnect):
+                    print("Connected to MT5 again", flush=True)
+            except Exception as e:
+                print("Could not connect to MT5 again:", repr(e), flush=True)
+
     async def keep_reading():       # also notices within a minute that the internet is gone
         checked = time.monotonic()
         while True:
-            await asyncio.sleep(10)     # Telegram can be slow to announce a message, so look ourselves too
+            await pause(10)             # Telegram can be slow to announce a message, so look ourselves too
             try:
                 if time.monotonic() - checked > 600:
                     checked = time.monotonic()
@@ -231,6 +265,7 @@ async def run():
                     await asyncio.wait_for(group_rules(), 25)
                 await asyncio.wait_for(catch_up(10 if net["ok"] else 100), 25)
                 net["ok"] = True
+                tried["net"] += 1
             except LOGGED_OUT:
                 net["logged_out"] = True
                 return await c.disconnect()
@@ -238,7 +273,9 @@ async def run():
                 if net["ok"]:
                     print("No internet:", repr(e), flush=True)
                 net["ok"] = False
+                tried["net"] += 1
             except Exception as e:
+                tried["net"] += 1
                 print("Could not read the channel again:", repr(e), flush=True)
 
     named = []
@@ -335,7 +372,7 @@ async def run():
         save_file("channels.json", h.book.channels())      # what is known already shows at once
     except Exception as e:
         print("Channels not shown yet:", repr(e), flush=True)
-    tasks = [asyncio.create_task(wait_for_update())]
+    tasks = [asyncio.create_task(wait_for_update()), asyncio.create_task(keep_mt5())]
     while not (HERE / "stop.flag").exists():
         if ready.done():
             ready.result()                  # an MT5 problem is shown at once
@@ -358,7 +395,8 @@ async def run():
             c.remove_event_handler(on_message)
             c.remove_event_handler(on_edit)
             print("Cannot reach Telegram, trying again:", repr(e), flush=True)
-            await asyncio.sleep(5)
+            tried["net"] += 1
+            await pause(5)
     else:
         return
     net["ok"] = True
@@ -402,5 +440,5 @@ if __name__ == "__main__":
         print("Stopped. Open trades stay open in MT5 with their stop loss.")
     except (Refused, ValueError, KeyError, IndexError) as e:
         print("STOPPED:", e)
-        save_file("status.json", dict(time=time.time(), mode="PROBLEM", error=str(e)))
+        save_file("status.json", dict(time=time.time(), looked=time.time(), mode="PROBLEM", error=str(e)))
         sys.exit(2)

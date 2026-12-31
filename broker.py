@@ -1,4 +1,5 @@
 """All MetaTrader 5 work. Every order passes the safety checks here."""
+import subprocess
 import time
 from datetime import datetime, timedelta, timezone
 
@@ -23,6 +24,15 @@ class Unsure(Refused):
     """MT5 gave no clear answer: the order may or may not be there."""
 
 
+def mt5_is_open():
+    try:
+        out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq terminal64.exe", "/NH"], capture_output=True, timeout=10,
+                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
+        return b"terminal64" in out.lower()
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
 class Moved(Refused):
     """The price changed before the order arrived."""
 
@@ -42,11 +52,20 @@ class Broker:
         except Refused:
             pass
 
+    def reconnect(self):
+        """MT5 was closed and opened again: the old line to it is dead, so make a new one. Never opens MT5 itself."""
+        if self.mt5.terminal_info() is not None or not mt5_is_open():
+            return False
+        self.mt5.shutdown()
+        return bool(self.mt5.initialize(timeout=20000))
+
     def check_account(self):
         """Run before every order: the account in MT5 may have been switched."""
         m = self.mt5
         a, t = m.account_info(), m.terminal_info()
-        if a is None or t is None or not t.connected:
+        if t is None:
+            raise Refused("MT5 is not open")
+        if a is None or not t.connected:
             raise Refused("MT5 is not connected")
         if a.trade_mode != m.ACCOUNT_TRADE_MODE_DEMO and a.login != self.cfg.real_account:
             raise Refused("this is a REAL account and the bot is locked to demo")

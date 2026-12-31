@@ -347,6 +347,8 @@ def main():
             for _ in range(10):
                 if panel.QUIT.is_set():
                     return
+                if (HERE / "again.flag").exists():
+                    break
                 if not panel.RESTART.wait(1):
                     continue
                 panel.RESTART.clear()
