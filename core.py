@@ -8,7 +8,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from broker import Refused, Unsure
-from signal_parser import Unclear, parse, parse_command
+from signal_parser import Unclear, news, parse, parse_command
 
 HERE = Path(__file__).resolve().parent
 SAME_SIGNAL_HOURS = 12         # the same signal posted again within this time is not traded twice
@@ -26,10 +26,13 @@ def load_config(path=HERE / "settings.ini"):
         use_take_profits=s.getint("use_take_profits"),
         max_loss_per_signal=s.getfloat("max_loss_per_signal"),
         max_loss_per_day=s.getfloat("max_loss_per_day"),
+        practice_loss_per_signal=s.getfloat("practice_loss_per_signal"),
+        practice_loss_per_day=s.getfloat("practice_loss_per_day"),
         max_open_signals=s.getint("max_open_signals"),
         pending_hours=s.getfloat("pending_hours"),
         max_age_seconds=s.getint("max_age_seconds"), real_account=s.getint("real_account"))
     if min(c.lot, c.use_take_profits, c.max_loss_per_signal, c.max_loss_per_day,
+           c.practice_loss_per_signal, c.practice_loss_per_day,
            c.max_open_signals, c.pending_hours, c.max_age_seconds) <= 0:
         raise ValueError("settings.ini: only real_account may be 0")
     return c
@@ -96,12 +99,15 @@ class Handler:
         if tickets and not edited:
             cmd = parse_command(text)
             if cmd and age <= self.cfg.max_age_seconds:
-                return f"{cmd}: " + self.broker.manage(tickets, cmd)
+                did = self.broker.manage(tickets, cmd)
+                if news(text) is not None and did == self.broker.NOTHING:
+                    return None         # "TARGET 1 HIT" when nothing is waiting: no need to tell
+                return f"{cmd}: {did}"
         if self.db.execute("SELECT 1 FROM done WHERE msg=?", (msg_id,)).fetchone():
             return "CHECK: a signal already handled was edited. Trades were NOT changed" if edited else None
         s = parse(text)
         if s is None:
-            if tickets:
+            if tickets and news(text) is None:
                 return "CHECK: a reply to your open signal. The bot did nothing"
             return None
         if age > self.cfg.max_age_seconds:

@@ -22,6 +22,13 @@ NOT_NOW = re.compile(r"\b(?:CANCEL\w*|INVALID\w*|IGNORE\w*|EXAMPLE|GET READY|STO
                      r"|\b(?:DO NOT|DON'?T|NEVER|AVOID)\W+(?:\w+\W+){0,2}(?:BUY|SELL|TAKE|ENTER|OPEN)\b")
 # ... and in the same line as buy or sell:
 MAYBE = re.compile(r"\b(?:IF|WHEN|ONCE|UNTIL|AFTER|CLOSE|SOON|LATER|TOMORROW|YESTERDAY|POSSIBLE|MAYBE)\b|\?")
+# Automatic news about an older signal, known by its first line: what to do with that signal's trades.
+# "" = nothing. CANCEL only removes orders that are still waiting; open trades keep their own SL and TP.
+NEWS = [(re.compile(p), do) for p, do in (
+    (r"CLOSE NOW|DIRECTION CHANGE(?: GUIDE)?", "CLOSE"),
+    (r"MOVE SL TO (?:BREAK ?EVEN|ENTRY)", "BREAKEVEN"),
+    (r"SIGNAL CANCELL?ED|TARGET \d HIT|ALL TARGETS HIT|STOP LOSS HIT", "CANCEL"),
+    (r"ENTRY ACTIVATED|TRADE UPDATE|SIGNAL UPDATED|HEADS UP|RUNNING \d+ PIPS", ""))]
 TIP = re.compile(r"\b(?:IF|WHEN|ONCE|AFTER|MOVE|CLOSE|SECURE)\b")      # "Move SL to entry after TP1 hit"
 
 
@@ -44,9 +51,20 @@ def clean(text):
     t = re.sub(r"[\uFE0F\u20E3\u200B-\u200F*_`~]", "", t)
     t = re.sub(r"[\u2010-\u2015\u2212]", "-", t)
     t = re.sub(r"[\u2018\u2019\u02BC]", "'", t)
+    t = re.sub(r"\(?\s*\bR\s*[:/]?\s*R\b\s*[:=]?\s*1\s*:\s*\d+(?:\.\d+)?\s*\)?", " ", t)      # TP 3547.81 (RR 1:1.07)
     t = re.sub(r"\([^()\n]*PIPS?[^()\n]*\)", "", t)                 # TP1 4353 (+30 pips)
     t = re.sub(r"(?<=\d),(?=\d{3}(?!\d))", "", t)      # 4,350.5 -> 4350.5
     return "\n".join(re.sub(r"[ \t]+", " ", x).strip() for x in t.splitlines())
+
+
+def news(text):
+    """CLOSE, BREAKEVEN, CANCEL or "" for automatic news about an older signal. None if it is something else."""
+    first = next((x for x in clean(text).split("\n") if re.search(r"[A-Z\d]", x)), "")
+    first = " ".join(re.findall(r"[A-Z\d]+", first))
+    do = next((do for pat, do in NEWS if pat.fullmatch(first)), None)
+    if do == "CLOSE" and re.search(r"\b(?:HALF|PARTIALS?)\b|\d\s*%", clean(text)):
+        return None                             # only a part: not for us
+    return do
 
 
 def find_symbol(t):
@@ -87,6 +105,8 @@ def cut_levels(t, label):
 
 def parse(text):
     """Signal, or None if this is not a signal. Raises Unclear if in doubt."""
+    if news(text) is not None:
+        return None
     t = clean(text)
     # advice lines without a price are not part of the signal
     t = "\n".join(x for x in t.split("\n") if not (TIP.search(x) and not SIDE.search(x) and not re.search(r"\d{3}|\d\.\d", x)))
@@ -175,6 +195,9 @@ def parse(text):
 
 def parse_command(text):
     """Only used when the message is a REPLY to a signal we traded."""
+    do = news(text)
+    if do is not None:
+        return do or None
     t = clean(text)
     if re.search(r"\b(HALF|PARTIALS?|\d+\s*%|DON'?T|DO NOT|NOT|IF|WHEN|AFTER)\b|\d%", t):
         return None

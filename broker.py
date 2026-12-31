@@ -28,6 +28,8 @@ class Moved(Refused):
 
 
 class Broker:
+    NOTHING = "nothing open for that signal"
+
     def __init__(self, mt5, cfg):
         self.mt5, self.cfg = mt5, cfg
 
@@ -160,7 +162,8 @@ class Broker:
             risk = self.open_risk(pos, orders)
         except Refused:
             risk = None
-        return dict(mode="DEMO" if a.trade_mode == m.ACCOUNT_TRADE_MODE_DEMO else "REAL", login=a.login,
+        one, day = self.limits()
+        return dict(max_signal=one, max_day=day, mode="DEMO" if a.trade_mode == m.ACCOUNT_TRADE_MODE_DEMO else "REAL", login=a.login,
                     balance=a.balance, today=self.today_net(int(mt5_time())), risk=risk, split=self.split_today(),
                     trades=list(trades.values()), closed=[round(c[2], 2) for c in self.closed()][-12:])
 
@@ -208,18 +211,26 @@ class Broker:
             raise Refused("cannot work out the risk")
         return info, otype, price, tps, -one * len(tps), tick
 
+    def limits(self):
+        """Most dollars to lose on (one signal, one day). Practice money has its own, wider limits."""
+        c, a = self.cfg, self.mt5.account_info()
+        if a is not None and a.trade_mode == self.mt5.ACCOUNT_TRADE_MODE_DEMO:
+            return (getattr(c, "practice_loss_per_signal", c.max_loss_per_signal),
+                    getattr(c, "practice_loss_per_day", c.max_loss_per_day))
+        return c.max_loss_per_signal, c.max_loss_per_day
+
     def check_limits(self, risk, tick, msg_id=None):
-        c = self.cfg
-        if risk > c.max_loss_per_signal:
-            raise Refused(f"too risky: could lose ${risk:.2f}, your limit is ${c.max_loss_per_signal:.2f}")
+        c, (one, day) = self.cfg, self.limits()
+        if risk > one:
+            raise Refused(f"too risky: could lose ${risk:.2f}, your limit is ${one:.2f}")
         pos, orders = self.ours()
         if len({x.comment.split("t")[0] for x in pos + orders} - {f"s{msg_id}"}) >= c.max_open_signals:
             raise Refused(f"already {c.max_open_signals} signals open")
         lost = self.today_loss(tick.time)
         open_risk = self.open_risk(pos, orders)
-        if lost + open_risk + risk > c.max_loss_per_day:
+        if lost + open_risk + risk > day:
             raise Refused(f"daily limit: lost ${lost:.2f} today, ${open_risk:.2f} at risk in open "
-                          f"trades, this one adds ${risk:.2f}. Your limit is ${c.max_loss_per_day:.2f}")
+                          f"trades, this one adds ${risk:.2f}. Your limit is ${day:.2f}")
 
     def send(self, req):
         m = self.mt5
@@ -328,4 +339,4 @@ class Broker:
                 self.send(dict(action=m.TRADE_ACTION_SLTP, position=p.ticket, symbol=p.symbol,
                                sl=p.price_open, tp=p.tp))
                 out.append(f"stop loss moved to entry on {p.ticket}")
-        return "; ".join(out) or "nothing open for that signal"
+        return "; ".join(out) or self.NOTHING

@@ -58,7 +58,7 @@ class M:
 SIG="GOLD BUY 4350-4348\nSL 4346\nTP1 4353\nTP2 4356\nTP3 4380"
 @pytest.fixture
 def h(tmp_path):
-    c=load_config(); assert c.place_trades is False and c.real_account==0; c.place_trades=True
+    c=load_config(); assert c.place_trades is False and c.real_account==0; c.place_trades=True; c.practice_loss_per_signal,c.practice_loss_per_day=10,20
     m=M(); x=Handler(Broker(m,c),c,tmp_path/'d',tmp_path/'l.csv'); x.m=m; return x
 def test_two_tps(h):
     n=h.handle(1,SIG,2); assert n.startswith('OPENED') and [r['tp'] for r in h.m.sent]==[4353,4356]
@@ -137,7 +137,7 @@ def test_login(tmp_path,monkeypatch):
     monkeypatch.setattr(A,'ask',no('paused')); assert a.check()=='out' and not a.ok
     (tmp_path/'account.json').write_text('{broken'); assert not A.Account().ok
 def test_tricky():
-    src=open('tests/tricky.py').read(); g={}; exec(src[src.index('S='):src.index('for n,g in')],g)
+    src=open('/tmp/tricky.py').read(); g={}; exec(src[src.index('S='):src.index('for n,g in')],g)
     for t in g['BAD'].values():
         try: assert parse(t) is None,t
         except Unclear: pass
@@ -174,3 +174,46 @@ def test_frozen(tmp_path,monkeypatch):
     import start as T,os
     monkeypatch.setattr(T,'HERE',tmp_path); f=tmp_path/'status.json'; f.write_text('{}'); now=time.time()
     assert not T.frozen(now-900); os.utime(f,(now-400,now-400)); assert T.frozen(now-900) and not T.frozen(now-10)
+
+# --- channel with automatic follow-up messages (made-up prices, same layout) ---
+RRSIG="GOLD Buy Now 4350.81-4346.15\n\nTP 4360.81  (RR 1:1.07)\nTP 4366.81  (RR 1:1.72)\nTP 4390.00  (RR 1:3.99)\n\nSL 4341.50"
+def test_rr():
+    s=parse(RRSIG); assert (s.side,s.entry,s.sl,s.tps,s.kind)==("BUY",(4346.15,4350.81),4341.5,[4360.81,4366.81,4390.0],"AUTO")
+    for x in ("(RR 1:2)","RR 1:2","R:R = 1:2.5","(R/R 1:13.35)"):
+        assert parse(f"GOLD Sell Limit 4350\nTP 4340 {x}\nTP 4334 {x}\nSL 4358 {x}").tps==[4340,4334]
+    assert parse("GOLD Sell Stop 4305.00-4308.50\nTP 4295.00 (RR 1:1.43)\nSL 4312.00").kind=="STOP"
+END="\n━━━\n💎 𝗡𝗔𝗠𝗘 │ #AB005\n━━━\n🔁 2 GOLD 🟢 BUY trades running\n#AB005 · 4350.81 ➜ +40.2 pips · ⏳ TP1 · ⏳ TP2"
+NEWSMSG=[
+ ("⚡ 𝗘𝗡𝗧𝗥𝗬 𝗔𝗖𝗧𝗜𝗩𝗔𝗧𝗘𝗗 ⚡\n\n🔴 XAUUSD SELL — price is in our entry zone\n📍 Entry zone ➜ 4346.61 – 4349.93\n🛑 SL ➜ 4354.61 │ 🎯 TP1 ➜ 4342.61",None),
+ ("🛡 𝗧𝗥𝗔𝗗𝗘 𝗨𝗣𝗗𝗔𝗧𝗘 🛡\n\n🟢 XAUUSD BUY is +40.1 pips in profit 🔥\n👉 Zone එකේ 4350.81 entry එක profit වලින් close කර ගන්න, අනිත් entries hold කර ගන්න !",None),
+ ("🎯 𝗧𝗔𝗥𝗚𝗘𝗧 𝟭 𝗛𝗜𝗧 ✅\n\n🔴 XAUUSD SELL\n✅ TP1 ➜ 4328.99\n👉 Zone එකේ 4332.99 entry එක profit වලින් close කර ගන්න\n⏭ Next ➜ TP2 4323.35 (+96.4)","CANCEL"),
+ ("🏆 𝗔𝗟𝗟 𝗧𝗔𝗥𝗚𝗘𝗧𝗦 𝗛𝗜𝗧 🏆\n\n🟢 XAUUSD BUY","CANCEL"),
+ ("❌ 𝗦𝗧𝗢𝗣 𝗟𝗢𝗦𝗦 𝗛𝗜𝗧\n\n🟢 XAUUSD BUY closed ➜ 4359.50","CANCEL"),
+ ("🚫 𝗦𝗜𝗚𝗡𝗔𝗟 𝗖𝗔𝗡𝗖𝗘𝗟𝗟𝗘𝗗\n\n🟢 XAUUSD BUY 4333.72 – 4329.80\n👉 Delete the pending orders / don't enter.","CANCEL"),
+ ("⚠️ 𝗖𝗟𝗢𝗦𝗘 𝗡𝗢𝗪\n\n🟢 XAUUSD BUY\n👉 Close @ market ➜ 4360.74","CLOSE"),
+ ("🔄 𝗖𝗟𝗢𝗦𝗘 𝗡𝗢𝗪\n\n🔴 XAUUSD SELL\nWe do not hold both directions, so this SELL ends here.","CLOSE"),
+ ("🔄 DIRECTION CHANGE · guide\n\n🟢 XAUUSD BUY\nSELL #AB007 is now active\nIf you hold it, keep your stop loss on.","CLOSE"),
+ ("🛡 𝗠𝗢𝗩𝗘 𝗦𝗟 𝗧𝗢 𝗕𝗥𝗘𝗔𝗞𝗘𝗩𝗘𝗡 🛡\n\n🟢 XAUUSD BUY\n👉 New SL ➜ 4308.16 (entry)","BREAKEVEN"),
+ ("✏️ SIGNAL UPDATED\n\n🔴 XAUUSD SELL — the entry of this signal changed\nEntry zone ➜ 4388.69 – 4391.69\nSL ➜ 4396.69\nTP ➜ 4378.69 · 4372.69",None),
+ ("👀 HEADS UP\n\nXAUUSD SELL #AB003 is still running.\nA BUY setup #AB004 was just posted at 4381.34 – 4384.34.\n👉 we close this SELL there",None),
+ ("🔥 𝗥𝗨𝗡𝗡𝗜𝗡𝗚 +𝟯𝟬𝟬 𝗣𝗜𝗣𝗦 🔥\n\n🟢 XAUUSD BUY from 4308.16\n🛡 SL at breakeven ✅\n🎯 TP3 33% done",None)]
+@pytest.mark.parametrize('t,do',NEWSMSG)
+def test_news(t,do):
+    for x in (t,t+END): assert parse(x) is None and parse_command(x)==do
+def test_partial_close(): assert parse_command("CLOSE NOW\nhalf of the trade") is None
+def test_news_in_action(h):
+    assert "OPENED" in h.handle(1,SIG,2); n=len(h.m.sent)
+    for i,(t,do) in enumerate(NEWSMSG):
+        if do in (None,"CANCEL"): assert h.handle(100+i,t+END,2,1) is None and len(h.m.sent)==n     # quiet, trades untouched
+    assert "CLOSE" in h.handle(200,NEWSMSG[7][0]+END,2,1) and len(h.m.sent)==n+2
+def test_practice_limits(h):
+    wide=SIG.replace('4346','4340'); h.cfg.practice_loss_per_signal=30; h.cfg.practice_loss_per_day=100
+    assert "OPENED" in h.handle(1,wide,2)
+def test_practice_limits_never_on_real_money(h):
+    wide=SIG.replace('4346','4340'); h.cfg.practice_loss_per_signal=30; h.cfg.practice_loss_per_day=100
+    h.m.demo=2; h.cfg.real_account=77
+    assert "your limit is $10.00" in h.handle(1,wide,2) and not h.m.sent
+def test_waiting_order_removed_when_target_was_reached_without_us(h):
+    h.m.bid,h.m.ask=4351.8,4352; assert 'WAITING' in h.handle(1,SIG,2)
+    seen=[]; h.broker.manage=lambda tickets,cmd: seen.append((len(tickets),cmd)) or "cancelled 1"
+    assert "cancelled" in h.handle(2,NEWSMSG[2][0]+END,2,1) and seen==[(2,"CANCEL")]
