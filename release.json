@@ -1,6 +1,6 @@
 {
  "build": 26,
- "version": "New Channels page: true results for every channel|Tells you when it cannot read a channel|Real money limit is 20 dollars, still locked",
+ "version": "New Channels page: true results for every channel|Tells you when it cannot read a channel|Update animation is back|Real money limit is 20 dollars, still locked",
  "label": "1.26",
  "files": {
   "BUILD": "5f9c4ab08cac7457e9111a30e4664920607ea2c115a1433d7be98e97e64244ca",
@@ -10,7 +10,7 @@
   "broker.py": "47a59856de43f9f89579a7b24f666369838006dff6ef4463260281de1626e3a1",
   "core.py": "243ef6a25d6165cab2cbca936972939c285144f038f66e05385ad72832cf5b16",
   "learn.py": "5a52c5e306aa0cfee5f46c43ee5d878cf43870ebd4ffa09bc6eaaf7d8f87c86b",
-  "panel.html": "589013d5f99537c0d79f0d351578d7e6c58bf50b8bd573acd5d55f176c683194",
+  "panel.html": "516b8d244f7e00328f79000ec2471292866ae0cf649c06f9192be7c18c4c1a72",
   "panel.py": "8d2c72a3f65f6288390bb9d50842ceb2c2d8903a725549d57ef0dc48f4cf2739",
   "requirements.txt": "9dc9977e73ff9a0c1db015b2a4b34a09be7f29ac4bcc56f8e07dc648ddd540ca",
   "selftest.py": "7c2408be46404080890ed0ab5573957ceb5c24b6692e6b4d842044459564f835",
